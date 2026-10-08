@@ -1,0 +1,30 @@
+======================================================================
+  DEEPFAKE DETECTION PROJECT - PHASE 1 DATASET AUDIT REPORT
+======================================================================
+
+[1] RAW DATASET OVERVIEW
+  - Real Images:              6
+  - Deepfake Images:          5
+  - Total Raw Images:        11
+
+[2] DATA QUALITY & INTEGRITY
+  - Corrupted / Skipped:      0
+  - Duplicates Filtered:      1
+    (Identified via cryptographic SHA-256 and pixel buffer hash)
+
+[3] PREPROCESSED & SPLIT DATASET (224x224 RGB)
+  Split        Real       Deepfake   Total      Percentage
+  ----------------------------------------------------
+  Train        3          3          6            60.0%
+  Val          1          1          2            20.0%
+  Test         1          1          2            20.0%
+  ----------------------------------------------------
+  Total        5          5          10         100.0%
+
+[4] CLASS DISTRIBUTION
+  - Real:     50.00%
+  - Deepfake: 50.00%
+
+======================================================================
+Phase 1 verified: Dataset prepared for Fourier Transform & ViT.
+======================================================================
