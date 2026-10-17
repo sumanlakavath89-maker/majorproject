@@ -1,6 +1,7 @@
-# Core dependencies for Phase 1: Dataset & Preprocessing
+# Core dependencies for Phase 1 & Phase 2
 # Compatible with Python 3.10+
 
+# Phase 1: Dataset & Preprocessing
 opencv-python>=4.8.0
 numpy>=1.24.0
 pillow>=10.0.0
@@ -8,3 +9,11 @@ pandas>=2.0.0
 scikit-learn>=1.3.0
 matplotlib>=3.7.0
 tqdm>=4.66.0
+
+# Phase 2: Fourier Transform Analysis
+# scipy is used for signal-processing utilities (available, pre-installed)
+scipy>=1.10.0
+
+# Phase 3: Vision Transformer (ViT) Feature Extraction
+torch>=2.0.0
+torchvision>=0.15.0

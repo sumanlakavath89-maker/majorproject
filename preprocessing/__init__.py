@@ -32,6 +32,15 @@ from preprocessing.dataset_statistics import (
     generate_sample_visualizations,
 )
 
+from preprocessing.video_dataset import (
+    FaceCropRecord,
+    ensure_yunet_model,
+    scan_source_videos,
+    split_video_pairs,
+    extract_faces_from_video,
+    build_face_dataset_pipeline,
+)
+
 __all__ = [
     "SUPPORTED_EXTENSIONS",
     "TARGET_IMAGE_SIZE",
@@ -51,4 +60,10 @@ __all__ = [
     "save_statistics_reports",
     "generate_class_distribution_chart",
     "generate_sample_visualizations",
+    "FaceCropRecord",
+    "ensure_yunet_model",
+    "scan_source_videos",
+    "split_video_pairs",
+    "extract_faces_from_video",
+    "build_face_dataset_pipeline",
 ]

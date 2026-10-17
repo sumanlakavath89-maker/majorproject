@@ -1,0 +1,249 @@
+"""
+=============================================================================
+Phase 3: High-Level ViT Feature Extraction Pipeline Runner
+Project: Deepfake Image and Video Detection Using Fourier Transform and ViT
+Department: Electronics and Communication Engineering (ECE)
+=============================================================================
+
+This module runs the complete Phase 3 ViT feature extraction workflow:
+  1. Scans dataset/processed/{train,val,test}/{real,deepfake}/ for images.
+  2. Detects and flags synthetic demo images.
+  3. Uses ViTFeatureExtractor (ViT-Base/16) to extract:
+     - Global CLS embeddings (768,)
+     - Spatial patch embeddings (196, 768)
+     - 2D spatial grid (14, 14, 768)
+  4. Saves per-image compressed .npz feature archives.
+  5. Saves aggregated class-level .npz archives for fast Phase 4 loading.
+  6. Generates diagnostic visual heatmap previews and norm comparisons.
+  7. Builds a cross-modal identity index mapping Phase 2 FFT features to ViT embeddings.
+  8. Saves a comprehensive JSON summary.
+
+NOTE: Phase 3 extracts embeddings for research and Phase 4 multimodal fusion.
+      It does NOT train a classifier or output classification accuracy.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from tqdm import tqdm
+
+from preprocessing.preprocess_images import scan_directory_for_images
+from vit.vit_extractor import (
+    DEFAULT_IMAGE_SIZE,
+    EMBEDDING_DIM,
+    NUM_PATCHES,
+    ViTEmbeddingResult,
+    ViTFeatureExtractor,
+)
+from vit.vit_storage import (
+    build_cross_modal_mapping,
+    save_aggregated_embeddings,
+    save_single_embedding,
+)
+from vit.vit_visualization import (
+    save_embedding_comparison_chart,
+    save_spatial_heatmap_figure,
+)
+
+
+def _collect_images(
+    processed_dir: Path,
+    splits: Tuple[str, ...] = ("train", "val", "test"),
+) -> Dict[str, List[Path]]:
+    """Walk processed_dir/{split}/{class}/ and collect all image paths."""
+    collected: Dict[str, List[Path]] = {"real": [], "deepfake": []}
+    for split in splits:
+        for cls_label in ("real", "deepfake"):
+            target_dir = processed_dir / split / cls_label
+            paths = scan_directory_for_images(target_dir)
+            collected[cls_label].extend(paths)
+    return collected
+
+
+def run_vit_pipeline(
+    processed_dir: Path,
+    output_dir: Path,
+    fourier_dir: Optional[Path] = None,
+    max_per_class: Optional[int] = 20,
+    batch_size: int = 16,
+    device: Optional[str] = None,
+    pretrained: bool = True,
+    splits: Tuple[str, ...] = ("train", "val", "test"),
+    save_visualizations: bool = True,
+    verbose: bool = True,
+) -> Dict:
+    """
+    Execute the Phase 3 Vision Transformer feature extraction pipeline.
+
+    Parameters
+    ----------
+    processed_dir : Path
+        Root directory of preprocessed 224x224 images (dataset/processed/).
+    output_dir : Path
+        Destination directory for ViT outputs (outputs/vit/).
+    fourier_dir : Optional[Path]
+        Directory of Phase 2 FFT outputs (outputs/fourier/) to construct
+        cross-modal identity index.
+    max_per_class : Optional[int]
+        Limit number of images processed per class (useful for quick audits).
+    batch_size : int
+        Batch size for ViT forward passes.
+    device : Optional[str]
+        Compute device override ('cpu', 'cuda', or None for auto-detect).
+    pretrained : bool
+        Whether to load official ImageNet pretrained weights.
+    splits : Tuple[str]
+        Sub-splits to process ('train', 'val', 'test').
+    save_visualizations : bool
+        Whether to save diagnostic heatmap and norm figures.
+    verbose : bool
+        Whether to print console progress bars and messages.
+
+    Returns
+    -------
+    dict
+        Structured summary with counts, output paths, and metadata.
+    """
+    output_dir = Path(output_dir)
+    features_dir = output_dir / "features"
+    figures_dir = output_dir / "figures"
+
+    for d in (features_dir, figures_dir):
+        d.mkdir(parents=True, exist_ok=True)
+
+    all_images = _collect_images(processed_dir, splits)
+
+    summary = {
+        "model_name": "vit_b_16",
+        "pretrained": pretrained,
+        "input_resolution": [DEFAULT_IMAGE_SIZE, DEFAULT_IMAGE_SIZE],
+        "embedding_dim": EMBEDDING_DIM,
+        "num_patches": NUM_PATCHES,
+        "patch_grid": [14, 14],
+        "device_requested": device or "auto",
+        "device_actual": "cpu",
+        "processed": {"real": 0, "deepfake": 0},
+        "errors": {"real": 0, "deepfake": 0},
+        "is_demo_data": False,
+        "warning": None,
+        "saved_files": [],
+        "output_dir": str(output_dir),
+    }
+
+    # Detect synthetic demo data
+    all_paths = all_images["real"] + all_images["deepfake"]
+    if all_paths and all("demo_" in p.stem for p in all_paths):
+        summary["is_demo_data"] = True
+        summary["warning"] = (
+            "[!] All processed images are SYNTHETIC DEMO images generated by "
+            "main.py --generate-demo. ViT embeddings extracted from these geometric "
+            "drawings do NOT reflect genuine human facial artifacts. Replace "
+            "dataset/raw/real/ and dataset/raw/deepfake/ with actual face images "
+            "before drawing research conclusions."
+        )
+        if verbose:
+            print("\n" + "!" * 76)
+            print(summary["warning"])
+            print("!" * 76 + "\n")
+
+    # Initialize ViT extractor
+    if verbose:
+        print(f"  Initializing ViT-Base/16 (pretrained={pretrained}, device={device or 'auto'})...")
+
+    extractor = ViTFeatureExtractor(
+        model_name="vit_b_16",
+        pretrained=pretrained,
+        device=device,
+    )
+    summary["device_actual"] = str(extractor.device)
+
+    all_results: Dict[str, List[ViTEmbeddingResult]] = {"real": [], "deepfake": []}
+
+    for cls_label in ("real", "deepfake"):
+        paths = all_images[cls_label]
+        if max_per_class is not None:
+            paths = paths[:max_per_class]
+
+        if not paths:
+            if verbose:
+                print(f"  [!] No processed images found for class '{cls_label}'. Skipping.")
+            continue
+
+        bar_label = f"ViT [{cls_label}]"
+        results = extractor.extract_batch(
+            image_paths=paths,
+            class_labels=[cls_label] * len(paths),
+            batch_size=batch_size,
+        )
+
+        for res in tqdm(results, desc=bar_label, unit="img", disable=not verbose):
+            if res.error:
+                summary["errors"][cls_label] += 1
+                if verbose:
+                    print(f"  [!] Error extracting features for {res.image_path.name}: {res.error}")
+                continue
+
+            summary["processed"][cls_label] += 1
+            all_results[cls_label].append(res)
+
+            # 1. Save individual .npz feature file
+            npz_path = save_single_embedding(res, features_dir)
+            if npz_path:
+                summary["saved_files"].append(str(npz_path))
+
+            # 2. Save sample spatial heatmap preview (first 5 per class)
+            if save_visualizations and len(all_results[cls_label]) <= 5:
+                fig_path = figures_dir / cls_label / f"{res.image_path.stem}_spatial.png"
+                ok = save_spatial_heatmap_figure(res, fig_path)
+                if ok:
+                    summary["saved_files"].append(str(fig_path))
+
+        # Save class-aggregated .npz archive
+        class_agg_path = features_dir / f"{cls_label}_embeddings.npz"
+        save_aggregated_embeddings(all_results[cls_label], class_agg_path, class_label=cls_label)
+        summary["saved_files"].append(str(class_agg_path))
+
+    # Save overall combined .npz archive
+    all_combined = all_results["real"] + all_results["deepfake"]
+    combined_agg_path = features_dir / "all_embeddings.npz"
+    save_aggregated_embeddings(all_combined, combined_agg_path)
+    summary["saved_files"].append(str(combined_agg_path))
+
+    # Save diagnostic comparison chart
+    if save_visualizations and (all_results["real"] or all_results["deepfake"]):
+        comp_chart_path = output_dir / "class_embedding_comparison.png"
+        ok_comp = save_embedding_comparison_chart(
+            real_results=all_results["real"],
+            fake_results=all_results["deepfake"],
+            output_path=comp_chart_path,
+        )
+        if ok_comp:
+            summary["saved_files"].append(str(comp_chart_path))
+
+    # Build cross-modal identity index if fourier_dir exists or is provided
+    if fourier_dir is not None and Path(fourier_dir).exists():
+        index_path = output_dir / "feature_mapping_index.json"
+        project_root = processed_dir.parent.parent
+        mapping_data = build_cross_modal_mapping(
+            processed_dir=processed_dir,
+            fourier_dir=fourier_dir,
+            vit_dir=output_dir,
+            output_index_path=index_path,
+            project_root=project_root,
+        )
+        summary["cross_modal_mapping"] = mapping_data["summary"]
+        summary["saved_files"].append(str(index_path))
+
+    # Save pipeline summary JSON
+    summary_path = output_dir / "vit_pipeline_summary.json"
+    json_summary = {k: v for k, v in summary.items() if k != "saved_files"}
+    json_summary["num_saved_files"] = len(summary["saved_files"])
+
+    with open(summary_path, "w", encoding="utf-8") as f:
+        json.dump(json_summary, f, indent=4)
+    summary["saved_files"].append(str(summary_path))
+
+    return summary

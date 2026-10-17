@@ -1,12 +1,12 @@
 """
 =============================================================================
-B.Tech Major Project - Phase 1: Dataset & Preprocessing
+B.Tech Major Project - Phase 1 & Phase 2
 Project Title: Deepfake Image and Video Detection Using Fourier Transform
                and Vision Transformer
 Department: Electronics and Communication Engineering (ECE)
 =============================================================================
 
-This main entry point orchestrates the Phase 1 preprocessing workflow:
+Phase 1 (preprocessing) workflow:
   1. Check raw dataset directories
   2. Detect & report invalid / corrupted files (without crashing)
   3. Detect duplicate images using cryptographic & pixel hashing (data leakage prevention)
@@ -14,6 +14,17 @@ This main entry point orchestrates the Phase 1 preprocessing workflow:
   5. Preprocess images (RGB conversion, 224x224 Lanczos resizing, lossless PNG output)
   6. Generate comprehensive statistics reports (TXT, JSON, CSV) & distribution charts
   7. Generate representative sample visualizations
+
+Phase 2 (Fourier / frequency-domain analysis) workflow:
+  - Load processed 224x224 images from dataset/processed/
+  - Convert to grayscale and apply 2D-FFT (numpy.fft.fft2 + fftshift)
+  - Compute log-magnitude spectrum and phase spectrum
+  - Compute azimuthally-averaged radial power spectrum (1D feature)
+  - Save per-image comparison figures and per-class comparison chart
+  - Export log-magnitude and RPS arrays as .npy files for Phase 3/4
+
+NOTE: Phase 2 does NOT classify images or report accuracy.
+      It is a frequency-domain feature extraction and visualisation step.
 """
 
 import sys
@@ -53,6 +64,9 @@ PROCESSED_DIR = DATASET_DIR / "processed"
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 STATS_DIR = OUTPUTS_DIR / "statistics"
 SAMPLES_DIR = OUTPUTS_DIR / "samples"
+FOURIER_DIR = OUTPUTS_DIR / "fourier"   # Phase 2 output root
+VIT_DIR = OUTPUTS_DIR / "vit"           # Phase 3 output root
+FUSION_DIR = OUTPUTS_DIR / "fusion"     # Phase 4 output root
 
 
 def print_banner():
@@ -61,6 +75,8 @@ def print_banner():
     print("  MAJOR PROJECT: DEEPFAKE IMAGE & VIDEO DETECTION")
     print("  TECHNIQUE: FOURIER TRANSFORM & VISION TRANSFORMER")
     print("  PHASE 1: DATASET VERIFICATION & PREPROCESSING PIPELINE")
+    print("  PHASE 2: FOURIER TRANSFORM / FREQUENCY-DOMAIN ANALYSIS")
+    print("  PHASE 3: VISION TRANSFORMER (ViT) FEATURE EXTRACTION")
     print("=" * 76)
 
 
@@ -284,11 +300,256 @@ def generate_demo_samples():
     print("Files placed in dataset/raw/real/ and dataset/raw/deepfake/.")
 
 
+# =============================================================================
+# PHASE 2 — Fourier Transform Analysis
+# =============================================================================
+
+def run_fft_analysis(max_per_class: int = 20, save_npy: bool = True) -> None:
+    """
+    Phase 2 entry point: run the FFT pipeline over all processed images.
+
+    Outputs are saved to outputs/fourier/:
+      figures/      – per-image 4-panel comparison figures
+      spectra/      – per-image radial power spectrum plots
+      features/     – .npy files of log-magnitude and RPS arrays
+      class_comparison.png  – side-by-side average spectra
+      fft_pipeline_summary.json
+
+    IMPORTANT: This function analyses frequency-domain features.
+               It does NOT classify images or produce accuracy metrics.
+    """
+    from fourier.fft_pipeline import run_fft_pipeline
+
+    print("\n" + "-" * 76)
+    print("[PHASE 2] FOURIER TRANSFORM / FREQUENCY-DOMAIN ANALYSIS")
+    print("-" * 76)
+
+    # Check whether processed images exist
+    proc_real = PROCESSED_DIR / "train" / "real"
+    proc_fake = PROCESSED_DIR / "train" / "deepfake"
+    n_real = len(list(proc_real.glob("*.png"))) if proc_real.exists() else 0
+    n_fake = len(list(proc_fake.glob("*.png"))) if proc_fake.exists() else 0
+
+    if n_real + n_fake == 0:
+        print("\n  [!] No processed images found in dataset/processed/.")
+        print("      Run Phase 1 first:  python main.py --run-all")
+        print("      Or use demo data:   python main.py --generate-demo  then  --run-all")
+        return
+
+    print(f"  Found: {n_real} real + {n_fake} deepfake images in train split.")
+    print(f"  Output directory: {FOURIER_DIR.relative_to(PROJECT_ROOT)}")
+    print("  Processing ...\n")
+
+    summary = run_fft_pipeline(
+        processed_dir=PROCESSED_DIR,
+        output_dir=FOURIER_DIR,
+        max_per_class=max_per_class,
+        save_npy=save_npy,
+        splits=("train", "val", "test"),
+        verbose=True,
+    )
+
+    print("\n" + "=" * 76)
+    print("PHASE 2 RESULTS")
+    print(f"  Processed — Real: {summary['processed']['real']}  "
+          f"Deepfake: {summary['processed']['deepfake']}")
+    print(f"  Errors    — Real: {summary['errors']['real']}  "
+          f"Deepfake: {summary['errors']['deepfake']}")
+    print(f"  Files saved: {len(summary['saved_files'])}")
+    if summary.get('warning'):
+        print(f"\n  WARNING: {summary['warning']}")
+    print(f"\n  [OK] All outputs saved to: {FOURIER_DIR.relative_to(PROJECT_ROOT)}")
+    print("  [OK] class_comparison.png — side-by-side frequency spectra")
+    print("  [OK] fft_pipeline_summary.json — structured run summary")
+    print("\n  NOTE: FFT analysis alone is NOT sufficient to classify deepfakes.")
+    print("        Phase 2 is an exploratory feature extraction step.")
+    print("=" * 76 + "\n")
+
+
+# =============================================================================
+# PHASE 3 — Vision Transformer (ViT) Feature Extraction
+# =============================================================================
+
+def run_vit_feature_extraction(
+    max_per_class: int = 20,
+    batch_size: int = 16,
+    device: str = None,
+    pretrained: bool = True,
+) -> None:
+    """
+    Phase 3 entry point: extract Vision Transformer embeddings from processed images.
+
+    Outputs are saved to outputs/vit/:
+      features/             – .npz files for each image and aggregated class archives
+      figures/              – sample 14x14 spatial activation heatmaps
+      class_embedding_comparison.png – diagnostic norm comparison boxplot
+      feature_mapping_index.json     – cross-modal link between FFT and ViT features
+      vit_pipeline_summary.json      – structured pipeline run report
+
+    IMPORTANT: This function extracts spatial patch and CLS token embeddings.
+               It does NOT train a classifier or produce accuracy metrics.
+    """
+    from vit.vit_pipeline import run_vit_pipeline
+
+    print("\n" + "-" * 76)
+    print("[PHASE 3] VISION TRANSFORMER (ViT) FEATURE EXTRACTION")
+    print("-" * 76)
+
+    # Check whether processed images exist
+    proc_real = PROCESSED_DIR / "train" / "real"
+    proc_fake = PROCESSED_DIR / "train" / "deepfake"
+    n_real = len(list(proc_real.glob("*.png"))) if proc_real.exists() else 0
+    n_fake = len(list(proc_fake.glob("*.png"))) if proc_fake.exists() else 0
+
+    if n_real + n_fake == 0:
+        print("\n  [!] No processed images found in dataset/processed/.")
+        print("      Run Phase 1 first:  python main.py --run-all")
+        print("      Or use demo data:   python main.py --generate-demo  then  --run-all")
+        return
+
+    print(f"  Found: {n_real} real + {n_fake} deepfake images in train split.")
+    print(f"  Output directory: {VIT_DIR.relative_to(PROJECT_ROOT)}")
+    print("  Architecture: ViT-Base/16 (224x224 RGB inputs, 196 patches, 768-d)")
+    print("  Extracting embeddings ...\n")
+
+    summary = run_vit_pipeline(
+        processed_dir=PROCESSED_DIR,
+        output_dir=VIT_DIR,
+        fourier_dir=FOURIER_DIR,
+        max_per_class=max_per_class,
+        batch_size=batch_size,
+        device=device,
+        pretrained=pretrained,
+        splits=("train", "val", "test"),
+        save_visualizations=True,
+        verbose=True,
+    )
+
+    print("\n" + "=" * 76)
+    print("PHASE 3 RESULTS")
+    print(f"  Device used: {summary.get('device_actual', 'cpu')}")
+    print(f"  Processed  - Real: {summary['processed']['real']}  "
+          f"Deepfake: {summary['processed']['deepfake']}")
+    print(f"  Errors     - Real: {summary['errors']['real']}  "
+          f"Deepfake: {summary['errors']['deepfake']}")
+    print(f"  Files saved: {len(summary['saved_files'])}")
+    if summary.get("cross_modal_mapping"):
+        cm = summary["cross_modal_mapping"]
+        print(f"  Cross-Modal Mapping - Total: {cm['total_images']} | "
+              f"FFT: {cm['with_fft_logmag']} | ViT: {cm['with_vit_embedding']} | "
+              f"Fusion-Ready: {cm['fusion_ready']}")
+    if summary.get("warning"):
+        print(f"\n  WARNING: {summary['warning']}")
+    print(f"\n  [OK] All outputs saved to: {VIT_DIR.relative_to(PROJECT_ROOT)}")
+    print("  [OK] feature_mapping_index.json - 1-to-1 mapping linking FFT to ViT features")
+    print("  [OK] vit_pipeline_summary.json - structured run summary")
+    print("\n  NOTE: ViT extraction outputs representations, NOT classification verdicts.")
+    print("        Phase 4 will combine FFT and ViT features to train the detector.")
+    print("=" * 76 + "\n")
+
+
+def run_video_face_extraction(frames_per_video: int = 8) -> None:
+    """
+    Extract face crops from FaceForensics++ original and Deepfakes c23 videos.
+    Partitions videos strictly by PAIR IDENTITY before splitting to prevent data leakage.
+    Outputs:
+      dataset/processed/{train,val,test}/{real,deepfake}/*.png
+      dataset/manifest.csv
+      dataset/manifest.json
+    """
+    from preprocessing.video_dataset import build_face_dataset_pipeline
+
+    print("\n" + "-" * 76)
+    print("[DATASET ACQUISITION] FACEFORENSICS++ VIDEO FACE EXTRACTION")
+    print("-" * 76)
+
+    source_dir = DATASET_DIR / "source"
+    if not source_dir.exists():
+        print(f"\n  [!] Source video folder not found at: {source_dir}")
+        print("      Run the FaceForensics download script first.")
+        return
+
+    summary = build_face_dataset_pipeline(
+        source_dir=source_dir,
+        raw_dir=RAW_DIR,
+        processed_dir=PROCESSED_DIR,
+        models_dir=PROJECT_ROOT / "models",
+        manifest_csv=DATASET_DIR / "manifest.csv",
+        manifest_json=DATASET_DIR / "manifest.json",
+        frames_per_video=frames_per_video,
+        train_count=3,
+        val_count=1,
+        test_count=1,
+        verbose=True,
+    )
+    print("\n[OK] FaceForensics++ face dataset successfully prepared!")
+    print(f"     Manifest CSV: {DATASET_DIR / 'manifest.csv'}")
+    print(f"     Manifest JSON: {DATASET_DIR / 'manifest.json'}")
+
+
+# =============================================================================
+# PHASE 4 — Multimodal Feature Fusion and Classifier Training
+# =============================================================================
+
+def run_multimodal_fusion(
+    batch_size: int = 16,
+    max_epochs: int = 50,
+    learning_rate: float = 1e-3,
+    dropout: float = 0.3,
+    device: str = "cpu",
+) -> None:
+    """
+    Phase 4 entry point: train and evaluate multimodal fusion classifier (FFT + ViT).
+    Features:
+      - 158-d Fourier Radial Power Spectrum (azimuthally averaged)
+      - 768-d Vision Transformer CLS token spatial embedding
+      - Total matrix shape: (160, 926)
+    Selection & Evaluation Protocol:
+      - Train/Val/Test splits from manifest.csv (0% video or pair leakage)
+      - Checkpoint selection strictly driven by validation performance
+      - Final test evaluation strictly held out until model selection completes
+    """
+    from fusion.pipeline import run_fusion_pipeline
+
+    manifest_path = DATASET_DIR / "manifest.csv"
+    if not manifest_path.exists():
+        print(f"\n  [!] Dataset manifest not found at: {manifest_path}")
+        print("      Run Phase 1 video face extraction first:  python main.py --extract-faces")
+        return
+
+    fourier_features = FOURIER_DIR / "features"
+    vit_features = VIT_DIR / "features"
+
+    if not vit_features.exists():
+        print(f"\n  [!] ViT features not found at: {vit_features}")
+        print("      Run Phase 3 ViT extraction first:  python main.py --vit")
+        return
+
+    summary = run_fusion_pipeline(
+        manifest_path=manifest_path,
+        fourier_features_dir=fourier_features,
+        vit_features_dir=vit_features,
+        output_dir=FUSION_DIR,
+        batch_size=batch_size,
+        max_epochs=max_epochs,
+        patience=10,
+        learning_rate=learning_rate,
+        dropout=dropout,
+        device=device,
+        verbose=True,
+    )
+
+
+# =============================================================================
+# Interactive Menu
+# =============================================================================
+
 def interactive_menu():
     """Display interactive numbered console menu."""
     while True:
         print_banner()
         print("\nChoose an option:")
+        print("  --- Phase 1: Dataset & Preprocessing ---")
         print("  1. Check Raw Dataset (Scan folders, list file counts)")
         print("  2. Detect Corrupted / Invalid Files")
         print("  3. Detect Duplicate Images (Data Leakage Check)")
@@ -296,9 +557,18 @@ def interactive_menu():
         print("  5. Generate Statistics Reports & Distribution Chart")
         print("  6. Generate Sample Visualizations")
         print("  7. Generate Synthetic Demo Images (Quick Test)")
-        print("  8. Exit")
+        print("  --- Phase 2: Fourier Transform Analysis ---")
+        print("  8. Run FFT Analysis (Frequency-Domain Feature Extraction)")
+        print("  --- Phase 3: Vision Transformer Feature Extraction ---")
+        print("  9. Run ViT Feature Extraction (Spatial Embeddings & Cross-Modal Index)")
+        print("  --- FaceForensics++ Video Dataset Acquisition ---")
+        print("  10. Extract Faces from FaceForensics++ Videos (Identity-Safe)")
+        print("  --- Phase 4: Multimodal Feature Fusion & Training ---")
+        print("  11. Train & Evaluate Multimodal Fusion Classifier (FFT + ViT)")
+        print("  --- ---")
+        print("  12. Exit")
 
-        choice = input("\nEnter your choice (1-8): ").strip()
+        choice = input("\nEnter your choice (1-12): ").strip()
 
         if choice == "1":
             check_dataset_status()
@@ -319,30 +589,240 @@ def interactive_menu():
         elif choice == "7":
             generate_demo_samples()
         elif choice == "8":
+            run_fft_analysis()
+        elif choice == "9":
+            run_vit_feature_extraction()
+        elif choice == "10":
+            run_video_face_extraction()
+        elif choice == "11":
+            run_multimodal_fusion()
+        elif choice == "12":
+            img_path = input("Enter path to image file: ").strip()
+            if img_path:
+                run_image_inference(Path(img_path))
+        elif choice == "13":
+            vid_path = input("Enter path to video file (.mp4): ").strip()
+            if vid_path:
+                run_video_inference(Path(vid_path))
+        elif choice == "14":
+            run_web_demo()
+        elif choice == "15":
             print("\nExiting. Thank you!")
             break
         else:
-            print("\n[!] Invalid choice. Please enter a number between 1 and 8.")
+            print("\n[!] Invalid choice. Please enter a number between 1 and 15.")
 
         input("\nPress Enter to continue...")
+
+
+# =============================================================================
+# PHASE 5 — End-to-End Image & Video Inference
+# =============================================================================
+
+def run_image_inference(
+    image_path: Path,
+    threshold: float = 0.50,
+    save_json: Optional[Path] = None,
+) -> Dict:
+    """
+    Phase 5 entry point: execute single-image deepfake detection.
+    """
+    from inference.image_inference import ImageDeepfakeDetector
+    from inference.predictor import DeepfakePredictor
+
+    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+    if not checkpoint_path.exists():
+        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+        print("      Run Phase 4 training first: python main.py --train-fusion")
+        return {"status": "ERROR", "error": "Missing checkpoint"}
+
+    print("\n" + "=" * 76)
+    print("PHASE 5: SINGLE-IMAGE DEEPFAKE INFERENCE")
+    print("=" * 76)
+    print(f"  Target image:     {image_path}")
+    print(f"  Checkpoint:       {checkpoint_path}")
+    print(f"  Threshold:        {threshold:.2f}")
+    print("  Processing ...\n")
+
+    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
+    detector = ImageDeepfakeDetector(predictor=predictor)
+
+    result = detector.detect_image(image_path)
+
+    print("-" * 76)
+    print(f"  Prediction:       {result.get('prediction', 'UNKNOWN')}")
+    print(f"  Anomaly Score:    {result.get('score', 0.0):.4f} (Uncalibrated sigmoid)")
+    print(f"  Face Detected:    {result.get('face_detected', False)} (Confidence: {result.get('face_confidence', 0.0):.4f})")
+    if result.get("face_bbox"):
+        print(f"  Bounding Box:     {result['face_bbox']}")
+    print(f"  Feature Vector:   {result.get('feature_dim', 926)} dims (158-d FFT + 768-d ViT)")
+    print("-" * 76)
+    print(f"  Notice: {result.get('disclaimer', '')}")
+    print("=" * 76 + "\n")
+
+    if save_json:
+        save_json = Path(save_json)
+        save_json.parent.mkdir(parents=True, exist_ok=True)
+        with open(save_json, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=4)
+        print(f"  [OK] Saved results to: {save_json}")
+
+    return result
+
+
+def run_video_inference(
+    video_path: Path,
+    num_frames: int = 8,
+    threshold: float = 0.50,
+    save_json: Optional[Path] = None,
+) -> Dict:
+    """
+    Phase 5 entry point: execute temporal video deepfake detection.
+    """
+    from inference.predictor import DeepfakePredictor
+    from inference.video_inference import VideoDeepfakeDetector
+
+    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+    if not checkpoint_path.exists():
+        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+        print("      Run Phase 4 training first: python main.py --train-fusion")
+        return {"status": "ERROR", "error": "Missing checkpoint"}
+
+    print("\n" + "=" * 76)
+    print("PHASE 5: TEMPORAL VIDEO DEEPFAKE INFERENCE")
+    print("=" * 76)
+    print(f"  Target video:     {video_path}")
+    print(f"  Sampled frames:   {num_frames}")
+    print(f"  Threshold:        {threshold:.2f}")
+    print("  Processing frames ...\n")
+
+    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
+    detector = VideoDeepfakeDetector(predictor=predictor, num_frames=num_frames, threshold=threshold)
+
+    result = detector.detect_video(video_path)
+
+    print("-" * 76)
+    print(f"  Video Verdict:    {result.get('prediction', 'UNKNOWN')}")
+    print(f"  Mean Score:       {result.get('mean_score', 0.0):.4f} (Uncalibrated)")
+    print(f"  Vote Ratio:       {result.get('vote_ratio', 0.0)*100:.1f}% frames classified as deepfake")
+    print(f"  Max Score:        {result.get('max_score', 0.0):.4f}")
+    if "temporal_statistics" in result:
+        ts = result["temporal_statistics"]
+        print(f"  Frames Analyzed:  {ts.get('frames_with_faces', 0)} / {ts.get('frames_sampled', 0)} (Total: {ts.get('total_video_frames', 0)})")
+        print(f"  Duration:         {ts.get('duration_seconds', 0.0):.2f}s @ {ts.get('fps', 0)} fps")
+
+    if result.get("per_frame_results"):
+        print("\n  Per-Frame Breakdown:")
+        for fr in result["per_frame_results"]:
+            print(f"    - Frame {fr['frame_index']:04d} ({fr['timestamp_sec']}s): {fr['prediction']} (Score: {fr['score']:.4f})")
+
+    print("-" * 76)
+    print(f"  Notice: {result.get('disclaimer', '')}")
+    print("=" * 76 + "\n")
+
+    if save_json:
+        save_json = Path(save_json)
+        save_json.parent.mkdir(parents=True, exist_ok=True)
+        with open(save_json, "w", encoding="utf-8") as f:
+            json.dump(result, f, indent=4)
+        print(f"  [OK] Saved results to: {save_json}")
+
+    return result
+
+
+def run_web_demo(port: int = 8080) -> None:
+    """
+    Phase 5 entry point: start local demonstration web server.
+    """
+    from inference.web_demo import launch_web_demo
+
+    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+    if not checkpoint_path.exists():
+        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+        print("      Run Phase 4 training first: python main.py --train-fusion")
+        return
+
+    launch_web_demo(checkpoint_path=checkpoint_path, port=port)
+
 
 
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        description="Phase 1: Dataset & Preprocessing Pipeline for Deepfake Detection"
+        description="Deepfake Detection: Phase 1 (Preprocessing), Phase 2 (FFT), Phase 3 (ViT)"
     )
-    parser.add_argument("--run-all", action="store_true", help="Execute full pipeline (Steps 1 to 7) non-interactively")
-    parser.add_argument("--check", action="store_true", help="Check raw dataset status and counts")
-    parser.add_argument("--check-corrupted", action="store_true", help="Scan for corrupted/unreadable images")
-    parser.add_argument("--check-duplicates", action="store_true", help="Scan for duplicate images")
-    parser.add_argument("--stats", action="store_true", help="Compile and save statistics and charts")
-    parser.add_argument("--visualize", action="store_true", help="Generate sample image grids")
-    parser.add_argument("--generate-demo", action="store_true", help="Generate synthetic test images for immediate testing")
-    parser.add_argument("--seed", type=int, default=42, help="Random seed for splitting (default: 42)")
+    # ── Phase 1 flags ──────────────────────────────────────────────────────
+    parser.add_argument("--run-all", action="store_true",
+                        help="Execute full Phase 1 pipeline (Steps 1 to 7) non-interactively")
+    parser.add_argument("--check", action="store_true",
+                        help="Check raw dataset status and counts")
+    parser.add_argument("--check-corrupted", action="store_true",
+                        help="Scan for corrupted/unreadable images")
+    parser.add_argument("--check-duplicates", action="store_true",
+                        help="Scan for duplicate images")
+    parser.add_argument("--stats", action="store_true",
+                        help="Compile and save statistics and charts")
+    parser.add_argument("--visualize", action="store_true",
+                        help="Generate sample image grids")
+    parser.add_argument("--generate-demo", action="store_true",
+                        help="Generate synthetic test images for immediate testing")
+    parser.add_argument("--seed", type=int, default=42,
+                        help="Random seed for splitting (default: 42)")
+    # ── Phase 2 flags ──────────────────────────────────────────────────────
+    parser.add_argument("--fft", action="store_true",
+                        help="[Phase 2] Run FFT frequency-domain analysis on processed images")
+    parser.add_argument("--fft-max", type=int, default=20,
+                        help="[Phase 2] Max images to process per class (default: 20)")
+    parser.add_argument("--no-npy", action="store_true",
+                        help="[Phase 2] Skip saving .npy feature files")
+    # ── Phase 3 flags ──────────────────────────────────────────────────────
+    parser.add_argument("--vit", action="store_true",
+                        help="[Phase 3] Run ViT feature extraction on processed images")
+    parser.add_argument("--vit-max", type=int, default=20,
+                        help="[Phase 3] Max images to process per class (default: 20)")
+    parser.add_argument("--vit-batch", type=int, default=16,
+                        help="[Phase 3] Batch size for ViT inference (default: 16)")
+    parser.add_argument("--vit-device", type=str, default=None,
+                        help="[Phase 3] Compute device override ('cpu', 'cuda')")
+    parser.add_argument("--no-pretrained", action="store_true",
+                        help="[Phase 3] Use uninitialized weights (for offline testing)")
+    # ── Video Face Extraction flags ────────────────────────────────────────
+    parser.add_argument("--extract-faces", action="store_true",
+                        help="Extract faces from downloaded FaceForensics++ videos")
+    parser.add_argument("--frames-per-video", type=int, default=8,
+                        help="Number of candidate frames per video (default: 8)")
+    # ── Phase 4 flags ──────────────────────────────────────────────────────
+    parser.add_argument("--train-fusion", action="store_true",
+                        help="[Phase 4] Train and evaluate multimodal fusion classifier (FFT + ViT)")
+    parser.add_argument("--fusion-epochs", type=int, default=50,
+                        help="[Phase 4] Maximum training epochs (default: 50)")
+    parser.add_argument("--fusion-batch", type=int, default=16,
+                        help="[Phase 4] Batch size for fusion training (default: 16)")
+    parser.add_argument("--fusion-lr", type=float, default=1e-3,
+                        help="[Phase 4] Initial learning rate (default: 0.001)")
+    parser.add_argument("--fusion-dropout", type=float, default=0.3,
+                        help="[Phase 4] Dropout rate for classifier (default: 0.3)")
+    parser.add_argument("--fusion-device", type=str, default="cpu",
+                        help="[Phase 4] Compute device override ('cpu', 'cuda')")
+    # ── Phase 5 flags ──────────────────────────────────────────────────────
+    parser.add_argument("--infer-image", type=str, default=None,
+                        help="[Phase 5] Run deepfake detection on a single image file")
+    parser.add_argument("--infer-video", type=str, default=None,
+                        help="[Phase 5] Run temporal deepfake detection on an MP4 video")
+    parser.add_argument("--infer-frames", type=int, default=8,
+                        help="[Phase 5] Number of frames to sample for video inference (default: 8)")
+    parser.add_argument("--infer-threshold", type=float, default=0.50,
+                        help="[Phase 5] Classification threshold for deepfake verdict (default: 0.50)")
+    parser.add_argument("--infer-save-json", type=str, default=None,
+                        help="[Phase 5] Optional path to save inference output JSON")
+    parser.add_argument("--demo", action="store_true",
+                        help="[Phase 5] Launch interactive local web demonstration UI")
+    parser.add_argument("--demo-port", type=int, default=8080,
+                        help="[Phase 5] Port for local web demo server (default: 8080)")
 
     args = parser.parse_args()
 
+    # ── Phase 1 dispatch ───────────────────────────────────────────────────
     if args.run_all:
         run_full_pipeline(random_seed=args.seed)
     elif args.check:
@@ -367,9 +847,57 @@ def main():
     elif args.generate_demo:
         print_banner()
         generate_demo_samples()
+    # ── Phase 2 dispatch ───────────────────────────────────────────────────
+    elif args.fft:
+        print_banner()
+        run_fft_analysis(
+            max_per_class=args.fft_max,
+            save_npy=not args.no_npy,
+        )
+    # ── Phase 3 dispatch ───────────────────────────────────────────────────
+    elif args.vit:
+        print_banner()
+        run_vit_feature_extraction(
+            max_per_class=args.vit_max,
+            batch_size=args.vit_batch,
+            device=args.vit_device,
+            pretrained=not args.no_pretrained,
+        )
+    # ── Video Face Extraction dispatch ─────────────────────────────────────
+    elif args.extract_faces:
+        print_banner()
+        run_video_face_extraction(frames_per_video=args.frames_per_video)
+    # ── Phase 4 dispatch ───────────────────────────────────────────────────
+    elif args.train_fusion:
+        print_banner()
+        run_multimodal_fusion(
+            batch_size=args.fusion_batch,
+            max_epochs=args.fusion_epochs,
+            learning_rate=args.fusion_lr,
+            dropout=args.fusion_dropout,
+            device=args.fusion_device,
+        )
+    # ── Phase 5 dispatch ───────────────────────────────────────────────────
+    elif args.infer_image:
+        print_banner()
+        run_image_inference(
+            image_path=Path(args.infer_image),
+            threshold=args.infer_threshold,
+            save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+        )
+    elif args.infer_video:
+        print_banner()
+        run_video_inference(
+            video_path=Path(args.infer_video),
+            num_frames=args.infer_frames,
+            threshold=args.infer_threshold,
+            save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+        )
+    elif args.demo:
+        print_banner()
+        run_web_demo(port=args.demo_port)
+    # ── Default: interactive menu ──────────────────────────────────────────
     else:
-        # Default behavior when run without arguments:
-        # If terminal is interactive, show menu; or if user just runs `python main.py`, run-all or menu
         if sys.stdin.isatty():
             interactive_menu()
         else:

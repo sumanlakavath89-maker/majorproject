@@ -1,241 +1,262 @@
 # Deepfake Image and Video Detection Using Fourier Transform and Vision Transformer
 
-**B.Tech ECE Major Project — Digital Image Processing**  
-**Phase 1: Dataset Architecture & Preprocessing Pipeline**
+**B.Tech ECE Major Project — Digital Image Processing & Deep Learning**  
+**Phases 1, 2, and 3: Fully Implemented & Tested**
 
 ---
 
 ## 1. Project Overview
 
-Digital facial manipulation and generative deepfake synthesis have become pervasive security challenges. This major project investigates frequency-domain spatial artifacts and deep vision architectures to detect manipulated imagery and videos. 
+Digital facial manipulation and generative deepfake synthesis have become pervasive security and forensic challenges. This project investigates a multimodal detection framework combining:
+1. **Frequency-Domain Analysis:** 2D Fast Fourier Transform (2D-FFT) to expose high-frequency synthesis artifacts, spectral roll-off anomalies, and upsampling grid patterns.
+2. **Spatial-Domain Vision Transformers:** Pretrained ViT-Base/16 to capture long-range self-attention dependencies, spatial patch coherence, and high-level structural facial anomalies.
 
-The core research pipeline consists of 5 sequential phases:
-- **Phase 1 (Current):** Dataset curation, corruption filtering, deduplication, 224×224 RGB preprocessing, and stratified reproducible splitting.
-- **Phase 2 (Next):** Fourier Transform (2D-FFT / DFT) frequency spectrum extraction to analyze high-frequency manipulation artifacts.
-- **Phase 3:** Vision Transformer (ViT) patch embedding and multi-head self-attention feature extraction.
-- **Phase 4:** Model training, fusion (frequency + spatial), optimization, and performance evaluation.
-- **Phase 5:** End-to-end deepfake video frame inference and detection interface.
+### Multi-Phase Roadmap
+- **Phase 1 (Completed):** Dataset curation, corruption filtering, cryptographic deduplication, 224x224 RGB Lanczos preprocessing, and 70/15/15 stratified splitting.
+- **Phase 2 (Completed):** Fourier Transform (2D-FFT / DFT) frequency spectrum extraction (log-magnitude, phase spectrum, azimuthally averaged radial power spectrum).
+- **Phase 3 (Current):** Vision Transformer (ViT-Base/16) spatial feature extraction (CLS token, 196 patch tokens, 14x14 spatial grid) with cross-modal identity mapping to FFT features.
+- **Phase 4 (Next):** Multimodal feature fusion (FFT frequency features + ViT spatial embeddings) and classifier training / evaluation.
+- **Phase 5 (Final):** Video frame inference, temporal smoothing, and user interface.
 
-> **Note on Phase 1:** No machine learning classification, model training, web applications, or Fourier Transforms are executed in this phase. The sole objective is building a clean, reproducible, leak-free dataset foundation.
-
----
-
-## 2. What Phase 1 Accomplishes
-
-1. **Non-Destructive Raw Data Handling:** The raw dataset remains 100% untouched and unmodified in its original directory.
-2. **Robust Image Validation:** Automatically detects unreadable or corrupted files (`.jpg`, `.jpeg`, `.png`, `.webp`) and skips them safely without crashing.
-3. **Data Leakage Prevention (Deduplication):** Computes cryptographic SHA-256 hashes of file contents and RGB pixel buffers before splitting to ensure identical images never leak between training and testing sets.
-4. **Standardized RGB Color Processing:** Converts varying image modes (RGBA, Grayscale, CMYK, Palette) into uniform 3-channel RGB.
-5. **High-Fidelity Resizing (224×224):** Uses high-quality Lanczos anti-aliasing resampling to preserve high-frequency boundary details essential for later Fourier analysis and Vision Transformer input.
-6. **Reproducible Stratified Splitting:** Partitions unique images into:
-   - **70% Training**
-   - **15% Validation**
-   - **15% Testing**
-   Balanced evenly across both Real and Deepfake classes using a fixed random seed (`42`).
-7. **Comprehensive Audit & Analytics:** Generates formatted text reports (`.txt`), structured JSON metrics (`.json`), CSV logs, publication-grade distribution plots (`.png`), and sample image grids.
+> **Important Scientific Scope:** Phase 1, Phase 2, and Phase 3 do NOT make REAL vs DEEPFAKE classification claims or report accuracy metrics. They build the data foundation and feature representations required for Phase 4 fusion and classification.
 
 ---
 
-## 3. Project Directory Structure
+## 2. Directory Structure
 
 ```text
 DeepfakeDetection/
-│
 ├── dataset/
-│   ├── raw/                           <-- Place your original images here (DO NOT edit manually)
+│   ├── raw/                           <-- Original user images (untouched)
 │   │   ├── real/                      <-- Authentic face images
 │   │   └── deepfake/                  <-- Manipulated/deepfake images
-│   │
-│   └── processed/                     <-- Generated automatically by the pipeline
-│       ├── train/
-│       │   ├── real/                  <-- 70% split (224x224 RGB PNG)
-│       │   └── deepfake/
-│       ├── val/
-│       │   ├── real/                  <-- 15% split (224x224 RGB PNG)
-│       │   └── deepfake/
-│       └── test/
-│           ├── real/                  <-- 15% split (224x224 RGB PNG)
-│           └── deepfake/
+│   └── processed/                     <-- Generated 224x224 RGB PNGs
+│       ├── train/ {real, deepfake}/   <-- 70% stratified split
+│       ├── val/   {real, deepfake}/   <-- 15% stratified split
+│       └── test/  {real, deepfake}/   <-- 15% stratified split
 │
-├── preprocessing/
-│   ├── __init__.py                    <-- Package exports
-│   ├── preprocess_images.py           <-- Validation, RGB conversion & Lanczos resize
-│   ├── split_dataset.py               <-- Hashing, deduplication & stratified split
-│   └── dataset_statistics.py          <-- Audit reporting, Matplotlib charts & sample grids
+├── preprocessing/                     <-- Phase 1: Data validation, split & audit
+│   ├── __init__.py
+│   ├── preprocess_images.py
+│   ├── split_dataset.py
+│   └── dataset_statistics.py
+│
+├── fourier/                           <-- Phase 2: FFT frequency analysis
+│   ├── __init__.py
+│   ├── fft_analysis.py               <-- 2D-FFT, log-magnitude & phase spectra
+│   ├── radial_spectrum.py            <-- Azimuthally-averaged radial power spectrum
+│   ├── fft_visualization.py          <-- Diagnostic 4-panel spectrum figures
+│   └── fft_pipeline.py               <-- High-level batch FFT runner & .npy export
+│
+├── vit/                               <-- Phase 3: Vision Transformer feature extraction
+│   ├── __init__.py                    <-- Package exports & architecture constants
+│   ├── vit_extractor.py              <-- ViT-Base/16 model, transforms, patch & CLS extraction
+│   ├── vit_storage.py                <-- .npz persistence & cross-modal identity index
+│   ├── vit_visualization.py          <-- 14x14 spatial activation heatmaps & norm boxplots
+│   └── vit_pipeline.py               <-- High-level batch ViT runner & mapping generator
 │
 ├── outputs/
-│   ├── statistics/                    <-- Audit logs, dataset_statistics.txt, JSON & distribution plots
-│   └── samples/                       <-- Visual inspection grids of real/fake and split samples
+│   ├── statistics/                    <-- Phase 1 audit logs & distribution charts
+│   ├── samples/                       <-- Phase 1 sample inspection grids
+│   ├── fourier/                       <-- Phase 2 FFT outputs (.npy features, figures, summary)
+│   │   ├── features/ {real, deepfake}/ <-- {stem}_logmag.npy, {stem}_rps.npy
+│   │   ├── figures/  {real, deepfake}/ <-- 4-panel frequency comparison figures
+│   │   ├── spectra/  {real, deepfake}/ <-- 1D radial power spectrum plots
+│   │   ├── class_comparison.png       <-- Average spectra comparison
+│   │   └── fft_pipeline_summary.json  <-- Execution summary & demo flag
+│   └── vit/                           <-- Phase 3 ViT outputs (.npz embeddings, maps, summary)
+│       ├── features/ {real, deepfake}/ <-- {stem}_vit.npz, aggregated class archives
+│       ├── figures/  {real, deepfake}/ <-- 14x14 spatial activation heatmap previews
+│       ├── class_embedding_comparison.png <-- L2 embedding norm boxplot
+│       ├── feature_mapping_index.json <-- 1-to-1 mapping linking FFT to ViT features
+│       └── vit_pipeline_summary.json  <-- Execution summary & demo flag
 │
-├── requirements.txt                   <-- Minimal, essential Phase 1 dependencies
+├── tests/
+│   ├── test_fourier.py                <-- 45 unit & integration tests for FFT
+│   └── test_vit.py                    <-- 18 unit & integration tests for ViT
+├── requirements.txt                   <-- Project dependencies
 ├── README.md                          <-- Project documentation
-└── main.py                            <-- Command-line workflow & interactive CLI
+└── main.py                            <-- Unified CLI & interactive menu
 ```
 
 ---
 
-## 4. Installation & Environment Setup
+## 3. Installation & Setup
 
 ### Prerequisites
-- Python 3.10+ (Tested on Python 3.10 to 3.14)
-- Windows / Linux / macOS
+- Python 3.10+ (Tested and verified on Python 3.14.6 64-bit on Windows 11)
+- CPU execution supported; CUDA GPU used automatically if available.
 
-### Step 1: Open Terminal in the Project Directory
-Navigate into the `DeepfakeDetection` folder:
+### Installation
 ```powershell
+# Navigate into the project folder
 cd DeepfakeDetection
-```
 
-### Step 2: (Recommended) Create a Virtual Environment
-```powershell
-python -m venv venv
-.\venv\Scripts\activate
-```
-
-### Step 3: Install Required Dependencies
-```powershell
+# Install dependencies
 pip install -r requirements.txt
 ```
 
-The dependencies installed are strictly minimal:
-- `opencv-python`
-- `numpy`
-- `pillow`
-- `pandas`
-- `scikit-learn`
-- `matplotlib`
-- `tqdm`
+### Dependencies
+- `torch>=2.0.0`, `torchvision>=0.15.0`: ViT architecture and pretrained weights
+- `scipy>=1.10.0`: Signal processing and radial spectrum integration
+- `numpy>=1.24.0`, `pillow>=10.0.0`, `opencv-python>=4.8.0`: Image loading and numerical processing
+- `matplotlib>=3.7.0`: Diagnostic visual figures and publication plots
+- `pandas>=2.0.0`, `scikit-learn>=1.3.0`, `tqdm>=4.66.0`: Dataset analytics and utilities
+- `pytest>=8.0.0`: Automated test execution
 
 ---
 
-## 5. Where to Put Your Dataset
+## 4. Phase 3: Vision Transformer (ViT) Architecture Details
 
-Place your raw image files directly into the two designated raw subfolders:
+### Model Specification
+- **Base Architecture:** Vision Transformer Base with 16x16 patch resolution (`vit_b_16`).
+- **Input Dimensions:** 3 x 224 x 224 RGB tensor.
+- **Normalization:** ImageNet standard (Mean: `[0.485, 0.456, 0.406]`, Std: `[0.229, 0.224, 0.225]`).
+- **Patch Sequence:** Image is split into a 14x14 grid of 196 non-overlapping 16x16 patches.
+- **Token Embeddings:**
+  - 1 x `[CLS]` token (768-d global representation).
+  - 196 x spatial patch tokens (each 768-d, total sequence length 197).
+- **Transformer Encoder:** 12 Multi-Head Self-Attention (MSA) encoder blocks with LayerNorm.
+- **Execution Mode:** Locked in `eval()` mode with `requires_grad=False` to guarantee deterministic, reproducible inference without backpropagation overhead.
 
-1. **Authentic / Real Images:**
-   ```text
-   DeepfakeDetection/dataset/raw/real/
-   ```
-2. **Deepfake / Manipulated Images:**
-   ```text
-   DeepfakeDetection/dataset/raw/deepfake/
-   ```
-
-### Supported Image Formats:
-- `.jpg` / `.jpeg`
-- `.png`
-- `.webp`
-
-*(Case-insensitive: `.JPG`, `.PNG`, etc. are also recognized.)*
-
-> **Important:** The pipeline never modifies, deletes, or renames files in `dataset/raw/`. It only reads them safely.
+### Extracted Representations
+Rather than discarding spatial information into a binary scalar prediction, Phase 3 extracts:
+1. **`cls_token`:** Shape `(768,)` float32 — global contextual embedding.
+2. **`patch_tokens`:** Shape `(196, 768)` float32 — local patch representation sequence.
+3. **`spatial_grid`:** Shape `(14, 14, 768)` float32 — 2D spatial arrangement of patch tokens for spatial fusion and heatmapping.
+4. **`mean_patch_token`:** Shape `(768,)` float32 — spatial average of patch representations.
 
 ---
 
-## 6. How to Run Phase 1
+## 5. Storage Format & Cross-Modal Mapping (FFT <-> ViT)
 
-You can run the pipeline either interactively or through simple command-line arguments.
+To enable seamless multimodal fusion in Phase 4, features are stored using stem-based image identity:
 
-### Option A: Interactive Menu
-Simply run:
+### Per-Image ViT Storage (`outputs/vit/features/{class}/{stem}_vit.npz`)
+A compressed NumPy archive containing:
+- `cls_token`: `(768,)` array
+- `patch_tokens`: `(196, 768)` array
+- `spatial_grid`: `(14, 14, 768)` array
+- `mean_patch_token`: `(768,)` array
+- `stem`, `class_label`, `image_path`, `device_used`
+
+### Aggregated Archives
+For high-throughput mini-batch training in Phase 4:
+- `outputs/vit/features/real_embeddings.npz`
+- `outputs/vit/features/deepfake_embeddings.npz`
+- `outputs/vit/features/all_embeddings.npz`
+
+### Cross-Modal Mapping Index (`outputs/vit/feature_mapping_index.json`)
+Maintains a 1-to-1 alignment between Phase 2 FFT features and Phase 3 ViT features by image `stem`:
+```json
+{
+  "stem": "demo_real_01",
+  "split": "train",
+  "class_label": "real",
+  "image_path": "dataset/processed/train/real/demo_real_01.png",
+  "fft_features": {
+    "logmag_path": "outputs/fourier/features/real/demo_real_01_logmag.npy",
+    "rps_path": "outputs/fourier/features/real/demo_real_01_rps.npy",
+    "exists": true
+  },
+  "vit_features": {
+    "npz_path": "outputs/vit/features/real/demo_real_01_vit.npz",
+    "exists": true
+  },
+  "fusion_ready": true
+}
+```
+
+---
+
+## 6. How to Run the Project
+
+### Interactive Console Menu
 ```powershell
 python main.py
 ```
-This launches a friendly menu:
-```text
-Choose an option:
-  1. Check Raw Dataset (Scan folders, list file counts)
-  2. Detect Corrupted / Invalid Files
-  3. Detect Duplicate Images (Data Leakage Check)
-  4. Run Full Preprocessing Pipeline (Steps 1 to 7)
-  5. Generate Statistics Reports & Distribution Chart
-  6. Generate Sample Visualizations
-  7. Generate Synthetic Demo Images (Quick Test)
-  8. Exit
-```
+Menu options:
+- **1-7:** Phase 1 preprocessing, deduplication, dataset checks, and demo data generator.
+- **8:** Phase 2 FFT Frequency-Domain Analysis.
+- **9:** Phase 3 Vision Transformer Feature Extraction.
+- **10:** Phase 4 Multimodal Fusion Classifier Training.
+- **11:** Phase 4 Evaluate Fusion on Held-Out Test Set.
+- **12:** Phase 5 Single-Image Deepfake Inference.
+- **13:** Phase 5 Video Deepfake Inference (Uniform Face Sampling).
+- **14:** Phase 5 Launch Local Interactive Web Demonstration.
+- **15:** Exit.
 
-### Option B: Run Full Pipeline Directly (Recommended)
-To run all 7 steps automatically:
+### Command-Line Execution
+- **Run Phase 1 (Preprocessing):**
+  ```powershell
+  python main.py --run-all
+  ```
+- **Run Phase 2 (FFT Analysis):**
+  ```powershell
+  python main.py --fft
+  ```
+- **Run Phase 3 (ViT Feature Extraction):**
+  ```powershell
+  python main.py --vit
+  ```
+- **Run Phase 4 (Multimodal Fusion Classifier Training):**
+  ```powershell
+  python main.py --train-fusion
+  ```
+- **Run Phase 4 (Evaluation on Held-Out Test Set):**
+  ```powershell
+  python main.py --eval-fusion
+  ```
+- **Run Phase 5 (End-to-End Image Inference):**
+  ```powershell
+  python main.py --infer-image dataset/processed/test/deepfake/ff_df_866_878_f0025.png
+  ```
+- **Run Phase 5 (End-to-End Video Inference):**
+  ```powershell
+  python main.py --infer-video dataset/source/manipulated_sequences/Deepfakes/c23/videos/866_878.mp4 --infer-frames 12
+  ```
+- **Run Phase 5 (Launch Local Web Demonstration Server):**
+  ```powershell
+  python main.py --demo --demo-port 8080
+  ```
+
+---
+
+## 7. Testing & Verification
+
+The project includes 93 comprehensive unit and integration tests covering all modules:
 ```powershell
-python main.py --run-all
+# Run all tests (93 tests)
+python -m pytest -v
+
+# Run Phase 2 Fourier tests only (45 tests)
+python -m pytest tests/test_fourier.py -v
+
+# Run Phase 3 ViT tests only (18 tests)
+python -m pytest tests/test_vit.py -v
+
+# Run Phase 4 Multimodal Fusion tests only (13 tests)
+python -m pytest tests/test_fusion.py -v
+
+# Run Phase 5 End-to-End Inference & Web Demo tests only (17 tests)
+python -m pytest tests/test_inference.py -v
 ```
 
-### Option C: Inspect Dataset Without Processing
-- Check file counts:
-  ```powershell
-  python main.py --check
-  ```
-- Check for corrupt/unreadable files:
-  ```powershell
-  python main.py --check-corrupted
-  ```
-- Check for duplicates:
-  ```powershell
-  python main.py --check-duplicates
-  ```
-
-### Option D: Quick Test with Synthetic Demo Data
-If you don't have your dataset files ready yet, generate demo test images instantly:
-```powershell
-python main.py --generate-demo
-python main.py --run-all
-```
+### Phase 5 Test Suite Coverage (`tests/test_inference.py`)
+1. `TestFeatureDimensionsAndOrder`: Exact 926-d feature vector concatenation verifying FFT (indices 0..157) and ViT CLS (indices 158..925).
+2. `TestFaceCropPreprocessing`: Confirms 25% margin padding, square aspect ratio crop, and Lanczos resize to $224 \times 224 \times 3$.
+3. `TestCheckpointAndScalerCompatibility`: Validates loading `best_checkpoint.pt` and `scaler.pkl` matching the 926-d architecture.
+4. `TestImageInference`: Verifies real and synthetic image inference returning valid `REAL`/`DEEPFAKE` verdicts and bounding boxes.
+5. `TestVideoInference`: Tests uniform temporal frame sampling, per-frame anomaly scoring, and aggregation voting.
+6. `TestErrorHandling`: Graceful fallback to `NO_FACE_DETECTED` and safe error reporting (`ERROR`) without system crashing on invalid inputs.
+7. `TestWebDemoEndpoints`: Tests HTTP root GET (`/`), API status (`/api/status`), sample media streaming (`/api/sample-media`), and real image/video inference via `POST /api/predict`.
 
 ---
 
-## 7. How the Train / Validation / Test Split Works
+## 8. Scientific Scope & Prototype Limitations
 
-1. **Deduplication Check First:** Before splitting, every image is hashed using SHA-256 (file bytes and pixel content). Duplicate images are filtered into `outputs/statistics/duplicates_log.csv` so identical images never appear in multiple splits (preventing data leakage).
-2. **Stratified Partition:** For both classes (`real` and `deepfake`), the images are split with fixed ratio:
-   - **Training Set (70%):** Used in Phase 4 for model training.
-   - **Validation Set (15%):** Used for hyperparameter tuning and model checkpointing.
-   - **Testing Set (15%):** Used exclusively for unbiased benchmark evaluation.
-3. **Reproducibility:** A fixed random seed (`42`) is used. Re-running the pipeline will always assign the exact same images to the exact same splits.
+1. **Research Prototype Scope:** The model is a proof-of-concept research prototype trained on 20 FaceForensics++ c23 H.264 source video sequences (160 face crops).
+2. **Uncalibrated Model Activations:** The sigmoid anomaly scores represent uncalibrated relative neural network activations for ranking candidates, not absolute Bayesian posterior probabilities.
+3. **Cross-Compression Specificity:** Under heavy H.264 c23 compression artifacts, high-frequency spectral patterns may increase false alarm rates on real frames while maintaining 100% sensitivity on deepfakes.
+4. **Standalone Web Server:** The Phase 5 web laboratory runs using Python's native `ThreadingHTTPServer` with zero external Node.js/npm dependencies on `http://127.0.0.1:8080/`.
 
----
-
-## 8. What Files Are Generated
-
-After running the pipeline, the following files will be created:
-
-### 1. Processed Images (`dataset/processed/`)
-All images are converted to RGB, resized to 224×224, and saved as lossless PNGs:
-- `dataset/processed/train/real/`
-- `dataset/processed/train/deepfake/`
-- `dataset/processed/val/real/`
-- `dataset/processed/val/deepfake/`
-- `dataset/processed/test/real/`
-- `dataset/processed/test/deepfake/`
-
-### 2. Statistical Reports (`outputs/statistics/`)
-- `dataset_statistics.txt` — Formatted ASCII summary table for documentation and academic project viva.
-- `dataset_statistics.json` — Structured metrics (raw counts, split totals, percentages).
-- `class_distribution.png` — Publication-ready dual-panel chart:
-  - Panel 1: Overall Real vs Deepfake donut chart
-  - Panel 2: Grouped bar chart comparing counts across Train, Val, and Test splits.
-- `duplicates_log.csv` — Log of all duplicate image files identified.
-- `corrupted_files_log.csv` — Log of unreadable files with exact error descriptions.
-
-### 3. Sample Visualizations (`outputs/samples/`)
-- `raw_real_vs_deepfake_samples.png` — Visual comparison of raw Real and Deepfake samples.
-- `processed_splits_samples.png` — Visual grid of processed 224×224 images across all splits.
-
----
-
-## 9. Verification & Success Criteria
-
-You can verify that Phase 1 was successful by checking:
-1. `dataset/processed/` contains three split folders (`train`, `val`, `test`), each containing `real` and `deepfake` subfolders with `.png` files.
-2. Opening any processed image confirms its resolution is exactly **224 × 224 pixels**.
-3. `outputs/statistics/dataset_statistics.txt` and `outputs/statistics/class_distribution.png` exist and show the 70/15/15 ratio.
-4. `outputs/samples/processed_splits_samples.png` displays clean, correctly formatted images.
-
----
-
-## 10. Preview: What Will Be Implemented in Phase 2
-
-In **Phase 2 (Frequency Domain & Fourier Analysis)**:
-- We will apply **2D Discrete Fourier Transform (2D-FFT / DFT)** using `np.fft.fft2` and `np.fft.fftshift` on the processed 224×224 images.
-- Extract magnitude and phase spectra.
-- Calculate azimuthally averaged radial power spectrum to detect GAN / diffusion high-frequency checkerboard and synthesis artifacts.
-- Prepare dual-domain feature representations for the Vision Transformer in Phase 3.

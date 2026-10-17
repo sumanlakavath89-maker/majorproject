@@ -1,0 +1,269 @@
+{
+    "phase": "Phase 4 - Multimodal Feature Fusion",
+    "status": "COMPLETED",
+    "feature_dimension": {
+        "fft_rps": 158,
+        "vit_cls": 768,
+        "total": 926
+    },
+    "leakage_audit": "ZERO_LEAKAGE (Strictly disjoint video pairs across Train, Val, Test)",
+    "metrics": {
+        "accuracy": 0.59375,
+        "precision": 0.5517241379310345,
+        "recall": 1.0,
+        "specificity": 0.1875,
+        "f1_score": 0.7111111111111111,
+        "roc_auc": 0.98828125,
+        "balanced_accuracy": 0.59375,
+        "confusion_matrix": {
+            "true_negative": 3,
+            "false_positive": 13,
+            "false_negative": 0,
+            "true_positive": 16
+        },
+        "test_sample_count": 32,
+        "test_class_distribution": {
+            "real": 16,
+            "deepfake": 16
+        },
+        "test_pair_id": "866_878",
+        "model_selection": {
+            "best_epoch": 7,
+            "criterion": "lowest_validation_loss",
+            "val_metrics": {
+                "val_loss": 0.5904930233955383,
+                "val_acc": 0.5625,
+                "val_f1": 0.5882352941176471,
+                "val_roc_auc": 0.70703125,
+                "train_loss": 0.23125754545132318,
+                "train_acc": 0.96875
+            }
+        },
+        "per_sample_predictions": [
+            {
+                "stem": "ff_real_866_f0025",
+                "true_label": 0,
+                "pred_label": 0,
+                "prob_deepfake": 0.46945053339004517,
+                "correct": true
+            },
+            {
+                "stem": "ff_real_866_f0090",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.6305029988288879,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0155",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5881185531616211,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0221",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5743223428726196,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0286",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.553901195526123,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0352",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5990278124809265,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0417",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5912482738494873,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_866_f0483",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5625152587890625,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0036",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5940055251121521,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0130",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.6397757530212402,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0225",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5265822410583496,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0320",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5580907464027405,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0414",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.6179682016372681,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0509",
+                "true_label": 0,
+                "pred_label": 0,
+                "prob_deepfake": 0.4434567391872406,
+                "correct": true
+            },
+            {
+                "stem": "ff_real_878_f0604",
+                "true_label": 0,
+                "pred_label": 1,
+                "prob_deepfake": 0.5509056448936462,
+                "correct": false
+            },
+            {
+                "stem": "ff_real_878_f0699",
+                "true_label": 0,
+                "pred_label": 0,
+                "prob_deepfake": 0.45851534605026245,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0025",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.649215579032898,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0090",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.6844226121902466,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0155",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.7116941213607788,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0221",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.6566371917724609,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0286",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.6104507446289062,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0352",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.713026225566864,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0417",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.6813068389892578,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_866_878_f0483",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.6452170610427856,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0036",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.864092230796814,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0130",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.7897211313247681,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0225",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.8296034336090088,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0320",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.7593566179275513,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0414",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.812181830406189,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0509",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.8057727217674255,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0604",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.7916159629821777,
+                "correct": true
+            },
+            {
+                "stem": "ff_df_878_866_f0699",
+                "true_label": 1,
+                "pred_label": 1,
+                "prob_deepfake": 0.848247766494751,
+                "correct": true
+            }
+        ]
+    }
+}

@@ -43,6 +43,10 @@ outputs/statistics/*.png
 outputs/statistics/*.json
 outputs/statistics/*.csv
 outputs/samples/*.png
+outputs/fourier/
+outputs/vit/
+outputs/demo_uploads/
+dataset/demo_backup/
 
 # Keep .gitkeep placeholders in outputs
 !outputs/statistics/.gitkeep
@@ -64,6 +68,7 @@ Thumbs.db
 *.pth
 *.ckpt
 *.bin
+!outputs/fusion/checkpoints/best_checkpoint.pt
 
 # Logs
 *.log
@@ -71,3 +76,4 @@ Thumbs.db
 # Temporary files
 *.tmp
 tmpfm*
+

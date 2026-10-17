@@ -3,23 +3,23 @@
 ======================================================================
 
 [1] RAW DATASET OVERVIEW
-  - Real Images:              6
-  - Deepfake Images:          5
-  - Total Raw Images:        11
+  - Real Images:             80
+  - Deepfake Images:         80
+  - Total Raw Images:       160
 
 [2] DATA QUALITY & INTEGRITY
   - Corrupted / Skipped:      0
-  - Duplicates Filtered:      1
+  - Duplicates Filtered:      0
     (Identified via cryptographic SHA-256 and pixel buffer hash)
 
 [3] PREPROCESSED & SPLIT DATASET (224x224 RGB)
   Split        Real       Deepfake   Total      Percentage
   ----------------------------------------------------
-  Train        3          3          6            60.0%
-  Val          1          1          2            20.0%
-  Test         1          1          2            20.0%
+  Train        48         48         96           60.0%
+  Val          16         16         32           20.0%
+  Test         16         16         32           20.0%
   ----------------------------------------------------
-  Total        5          5          10         100.0%
+  Total        80         80         160        100.0%
 
 [4] CLASS DISTRIBUTION
   - Real:     50.00%

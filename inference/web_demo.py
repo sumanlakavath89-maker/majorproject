@@ -1,0 +1,2217 @@
+"""
+=============================================================================
+Phase 5: Local Interactive Web Demonstration Interface (Redesigned)
+Project: Deepfake Image and Video Detection Using Vision Transformers and Fourier Transform
+Department: Electronics and Communication Engineering (ECE)
+=============================================================================
+
+Features:
+- Clean white background and dark navy typography.
+- Modern blue primary buttons (#2563eb) and subtle borders (#e2e8f0).
+- Header with search/scan icon, "Deepfake Detection" brand, and navigation:
+    * Home
+    * Detection Tools
+    * About (modal)
+    * Model Info (modal)
+- Large centered hero heading: "Deepfake Video Detection Online".
+- Subtitle explaining AI-powered dual-domain authenticity analysis.
+- Tabs for Image, Video, and Results.
+- Split workspace: Media upload/drop area on the left and Media preview on the right.
+- Prominent "Analyze Media" button (disabled until valid file or sample selected).
+- Comprehensive forensic results section:
+    * REAL / DEEPFAKE verdict badge
+    * Anomaly score meter with 0.50 decision threshold
+    * Preprocessed 224x224 facial crop preview with YuNet coordinates
+    * 2D-FFT log-magnitude frequency spectrum preview
+    * Per-frame video timeline cards with individual frame scores and thumbnails
+- One-click benchmark test samples (FaceForensics++ c23 real & deepfake images/videos).
+- Clean footer with research prototype disclaimer and academic citations.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import logging
+import mimetypes
+import os
+import shutil
+import tempfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Dict, List, Optional, Union
+from urllib.parse import parse_qs, urlparse
+
+import cv2
+import numpy as np
+from PIL import Image
+
+from fourier.fft_analysis import compute_2d_fft, compute_log_magnitude_spectrum
+from inference.image_inference import ImageDeepfakeDetector
+from inference.predictor import RESEARCH_PROTOTYPE_DISCLAIMER, DeepfakePredictor
+from inference.video_inference import VideoDeepfakeDetector
+
+logger = logging.getLogger(__name__)
+
+# Maximum file sizes
+MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024   # 25 MB
+MAX_VIDEO_SIZE_BYTES = 100 * 1024 * 1024  # 100 MB
+ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_VIDEO_EXTS = {".mp4", ".avi", ".mov", ".mkv", ".webm"}
+
+# Verified benchmark samples
+BENCHMARK_SAMPLES = {
+    "real_image": {
+        "title": "Real Face Image",
+        "path": "dataset/processed/test/real/ff_real_866_f0025.png",
+        "type": "image",
+        "badge": "FaceForensics++ c23 Real",
+    },
+    "deepfake_image": {
+        "title": "Deepfake Face Image",
+        "path": "dataset/processed/test/deepfake/ff_df_866_878_f0025.png",
+        "type": "image",
+        "badge": "FaceForensics++ c23 Deepfake",
+    },
+    "real_video": {
+        "title": "Real Video Sequence",
+        "path": "dataset/source/original_sequences/youtube/c23/videos/866.mp4",
+        "type": "video",
+        "badge": "Original Sequence 866.mp4",
+    },
+    "deepfake_video": {
+        "title": "Deepfake Video Sequence",
+        "path": "dataset/source/manipulated_sequences/Deepfakes/c23/videos/866_878.mp4",
+        "type": "video",
+        "badge": "Manipulated 866_878.mp4",
+    },
+}
+
+HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deepfake Video Detection Online — Dual-Domain AI Forensic Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-body: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-card: #ffffff;
+      --border-color: #e2e8f0;
+      --border-focus: #3b82f6;
+      --text-navy: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --text-subtle: #94a3b8;
+      --primary-blue: #2563eb;
+      --primary-blue-hover: #1d4ed8;
+      --primary-blue-light: #eff6ff;
+      --verdict-real: #16a34a;
+      --verdict-real-bg: #f0fdf4;
+      --verdict-real-border: #86efac;
+      --verdict-fake: #dc2626;
+      --verdict-fake-bg: #fef2f2;
+      --verdict-fake-border: #fca5a5;
+      --verdict-warn: #d97706;
+      --verdict-warn-bg: #fffbeb;
+      --verdict-warn-border: #fde68a;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.06), 0 4px 6px -4px rgba(0, 0, 0, 0.06);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-full: 9999px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-body);
+      color: var(--text-body);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.5;
+    }
+
+    /* ── HEADER & NAVIGATION ─────────────────────────────────────────────── */
+    header {
+      background-color: #ffffff;
+      border-bottom: 1px solid var(--border-color);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .header-container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-navy);
+      cursor: pointer;
+    }
+
+    .brand-icon-box {
+      width: 42px;
+      height: 42px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .brand-text h1 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--text-navy);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .brand-text p {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-link {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-body);
+      text-decoration: none;
+      transition: color 0.15s ease;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .nav-link:hover, .nav-link.active {
+      color: var(--primary-blue);
+    }
+
+    .system-status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background-color: var(--verdict-real-bg);
+      border: 1px solid var(--verdict-real-border);
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--verdict-real);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--verdict-real);
+      box-shadow: 0 0 6px rgba(22, 163, 74, 0.5);
+    }
+
+    /* ── HERO & HEADING ──────────────────────────────────────────────────── */
+    .hero-section {
+      background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%);
+      border-bottom: 1px solid var(--border-color);
+      padding: 48px 24px 32px;
+      text-align: center;
+    }
+
+    .hero-container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background-color: var(--primary-blue-light);
+      border: 1px solid #bfdbfe;
+      color: var(--primary-blue);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: var(--radius-full);
+      margin-bottom: 16px;
+    }
+
+    .hero-heading {
+      font-family: 'Outfit', sans-serif;
+      font-size: 40px;
+      font-weight: 800;
+      color: var(--text-navy);
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      margin-bottom: 14px;
+    }
+
+    .hero-subtitle {
+      font-size: 16px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      max-width: 720px;
+      margin: 0 auto 28px;
+    }
+
+    /* ── MODE TABS ───────────────────────────────────────────────────────── */
+    .tabs-wrapper {
+      display: flex;
+      justify-content: center;
+      margin-top: 10px;
+    }
+
+    .tabs-container {
+      display: inline-flex;
+      background-color: #f1f5f9;
+      padding: 4px;
+      border-radius: var(--radius-md);
+      gap: 4px;
+      border: 1px solid var(--border-color);
+    }
+
+    .tab-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 22px;
+      border-radius: 9px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .tab-btn:hover {
+      color: var(--text-navy);
+    }
+
+    .tab-btn.active {
+      background-color: #ffffff;
+      color: var(--primary-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .tab-counter {
+      background-color: #e2e8f0;
+      color: var(--text-body);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+    }
+
+    .tab-btn.active .tab-counter {
+      background-color: var(--primary-blue-light);
+      color: var(--primary-blue);
+    }
+
+    /* ── MAIN WORKSPACE ──────────────────────────────────────────────────── */
+    main {
+      flex: 1;
+      max-width: 1240px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 36px 24px 60px;
+      display: flex;
+      flex-direction: column;
+      gap: 36px;
+    }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: stretch;
+    }
+
+    @media (max-width: 960px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .hero-heading {
+        font-size: 30px;
+      }
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-md);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 14px;
+    }
+
+    .card-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-navy);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .card-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      background-color: #f1f5f9;
+      color: var(--text-muted);
+    }
+
+    /* ── DROP ZONE & UPLOAD ──────────────────────────────────────────────── */
+    .drop-zone {
+      border: 2px dashed #cbd5e1;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-subtle);
+      padding: 42px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      position: relative;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: var(--primary-blue);
+      background-color: var(--primary-blue-light);
+    }
+
+    .upload-icon-circle {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 16px;
+      color: var(--primary-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .drop-zone h3 {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-navy);
+      margin-bottom: 6px;
+    }
+
+    .drop-zone p {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 18px;
+    }
+
+    .btn-browse {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      padding: 8px 18px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-navy);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .btn-browse:hover {
+      border-color: var(--primary-blue);
+      color: var(--primary-blue);
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    /* Selected File Strip */
+    .file-info-strip {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      background-color: #f1f5f9;
+      border: 1px solid var(--border-color);
+      padding: 12px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+    }
+
+    .file-info-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      overflow: hidden;
+    }
+
+    .file-icon-box {
+      color: var(--primary-blue);
+    }
+
+    .file-name {
+      font-weight: 600;
+      color: var(--text-navy);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 280px;
+    }
+
+    .file-size {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .btn-remove-file {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 4px;
+      transition: color 0.15s;
+    }
+
+    .btn-remove-file:hover {
+      color: var(--verdict-fake);
+    }
+
+    /* ── QUICK TEST BENCHMARK SAMPLES ───────────────────────────────────── */
+    .samples-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .samples-header-text {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .sample-buttons-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn-sample {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-navy);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.15s ease;
+    }
+
+    .btn-sample:hover {
+      background-color: #ffffff;
+      border-color: var(--primary-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .sample-pill-real {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--verdict-real);
+      flex-shrink: 0;
+    }
+
+    .sample-pill-fake {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background-color: var(--verdict-fake);
+      flex-shrink: 0;
+    }
+
+    /* ── ANALYZE BUTTON & PROGRESS ───────────────────────────────────────── */
+    .btn-analyze {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      padding: 14px 24px;
+      background-color: var(--primary-blue);
+      color: #ffffff;
+      border: none;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+    }
+
+    .btn-analyze:hover:not(:disabled) {
+      background-color: var(--primary-blue-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-analyze:disabled {
+      background-color: #94a3b8;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    /* Analysis Progress */
+    .progress-panel {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background-color: var(--primary-blue-light);
+      border: 1px solid #bfdbfe;
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+    }
+
+    .progress-status-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--primary-blue);
+    }
+
+    .progress-bar-track {
+      height: 6px;
+      background-color: #dbeafe;
+      border-radius: 99px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 60%;
+      background: linear-gradient(90deg, #2563eb, #60a5fa);
+      border-radius: 99px;
+      animation: progress-indeterminate 1.8s infinite ease-in-out;
+    }
+
+    @keyframes progress-indeterminate {
+      0% { transform: translateX(-100%); width: 40%; }
+      50% { transform: translateX(50%); width: 60%; }
+      100% { transform: translateX(200%); width: 40%; }
+    }
+
+    /* ── RIGHT COLUMN: MEDIA PREVIEW ─────────────────────────────────────── */
+    .preview-placeholder {
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--bg-subtle);
+      border: 1px dashed var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 32px 20px;
+      text-align: center;
+      color: var(--text-muted);
+    }
+
+    .preview-placeholder-icon {
+      font-size: 40px;
+      color: var(--text-subtle);
+      margin-bottom: 12px;
+    }
+
+    .preview-media-container {
+      display: none;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .media-display-box {
+      width: 100%;
+      max-height: 320px;
+      background-color: #000000;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .media-display-box img, .media-display-box video {
+      max-width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+    }
+
+    .preview-meta-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .preview-meta-item {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+    }
+
+    .meta-label {
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+
+    .meta-val {
+      font-weight: 600;
+      color: var(--text-navy);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── RESULTS SECTION ─────────────────────────────────────────────────── */
+    .results-section {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .verdict-hero-card {
+      border-radius: var(--radius-lg);
+      padding: 24px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.3s ease;
+    }
+
+    .verdict-hero-card.real {
+      background-color: var(--verdict-real-bg);
+      border: 1px solid var(--verdict-real-border);
+    }
+
+    .verdict-hero-card.fake {
+      background-color: var(--verdict-fake-bg);
+      border: 1px solid var(--verdict-fake-border);
+    }
+
+    .verdict-hero-card.warn {
+      background-color: var(--verdict-warn-bg);
+      border: 1px solid var(--verdict-warn-border);
+    }
+
+    .verdict-hero-card.idle {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+    }
+
+    .verdict-left {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .verdict-icon-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .verdict-hero-card.real .verdict-icon-box {
+      background-color: var(--verdict-real);
+      color: #ffffff;
+    }
+
+    .verdict-hero-card.fake .verdict-icon-box {
+      background-color: var(--verdict-fake);
+      color: #ffffff;
+    }
+
+    .verdict-hero-card.warn .verdict-icon-box {
+      background-color: var(--verdict-warn);
+      color: #ffffff;
+    }
+
+    .verdict-hero-card.idle .verdict-icon-box {
+      background-color: #cbd5e1;
+      color: #ffffff;
+    }
+
+    .verdict-text-group h3 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .verdict-hero-card.real .verdict-text-group h3 { color: #166534; }
+    .verdict-hero-card.fake .verdict-text-group h3 { color: #991b1b; }
+    .verdict-hero-card.warn .verdict-text-group h3 { color: #92400e; }
+    .verdict-hero-card.idle .verdict-text-group h3 { color: var(--text-navy); }
+
+    .verdict-text-group p {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .score-badge-box {
+      text-align: right;
+    }
+
+    .score-big-number {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+
+    .verdict-hero-card.real .score-big-number { color: #166534; }
+    .verdict-hero-card.fake .score-big-number { color: #991b1b; }
+    .verdict-hero-card.warn .score-big-number { color: #92400e; }
+    .verdict-hero-card.idle .score-big-number { color: var(--text-muted); }
+
+    .score-desc {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Anomaly Score Meter */
+    .meter-card {
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .meter-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-navy);
+    }
+
+    .meter-bar-track {
+      height: 12px;
+      background: linear-gradient(90deg, #10b981 0%, #f59e0b 50%, #ef4444 100%);
+      border-radius: 99px;
+      position: relative;
+    }
+
+    .meter-threshold-marker {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      width: 2px;
+      height: 20px;
+      background-color: var(--text-navy);
+      transform: translateX(-50%);
+    }
+
+    .meter-pointer {
+      position: absolute;
+      top: -6px;
+      left: 0%;
+      width: 24px;
+      height: 24px;
+      background-color: #ffffff;
+      border: 3px solid #2563eb;
+      border-radius: 50%;
+      transform: translateX(-50%);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      transition: left 0.4s ease;
+    }
+
+    .meter-legend {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    /* Dual Forensic Cards */
+    .forensic-duo-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .forensic-duo-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .forensic-card {
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .forensic-card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-navy);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .forensic-img-box {
+      width: 100%;
+      height: 224px;
+      background-color: #f1f5f9;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .forensic-img-box img {
+      width: 224px;
+      height: 224px;
+      object-fit: cover;
+    }
+
+    .forensic-caption {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* ── PER-FRAME VIDEO TIMELINE ────────────────────────────────────────── */
+    .video-timeline-card {
+      background-color: #ffffff;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .timeline-title-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .timeline-title-row h4 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-navy);
+    }
+
+    .timeline-stats-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stat-pill {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-body);
+    }
+
+    .timeline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 12px;
+      max-height: 380px;
+      overflow-y: auto;
+      padding: 4px;
+    }
+
+    .frame-card {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .frame-card:hover {
+      border-color: var(--primary-blue);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .frame-card.real {
+      border-top: 3px solid var(--verdict-real);
+    }
+
+    .frame-card.fake {
+      border-top: 3px solid var(--verdict-fake);
+    }
+
+    .frame-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 4px;
+      object-fit: cover;
+      background-color: #cbd5e1;
+    }
+
+    .frame-idx {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-navy);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .frame-score {
+      font-size: 11px;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+    }
+
+    .frame-badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      text-transform: uppercase;
+    }
+
+    .frame-badge.real {
+      background-color: var(--verdict-real-bg);
+      color: var(--verdict-real);
+      border: 1px solid var(--verdict-real-border);
+    }
+
+    .frame-badge.fake {
+      background-color: var(--verdict-fake-bg);
+      color: var(--verdict-fake);
+      border: 1px solid var(--verdict-fake-border);
+    }
+
+    /* ── FOOTER ──────────────────────────────────────────────────────────── */
+    footer {
+      background-color: #ffffff;
+      border-top: 1px solid var(--border-color);
+      padding: 32px 24px;
+      margin-top: auto;
+    }
+
+    .footer-container {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      text-align: center;
+    }
+
+    .disclaimer-box {
+      background-color: #fffbeb;
+      border: 1px solid #fde68a;
+      padding: 12px 18px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      color: #92400e;
+      line-height: 1.5;
+      text-align: justify;
+    }
+
+    .footer-copy {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    /* ── MODALS ──────────────────────────────────────────────────────────── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(15, 23, 42, 0.5);
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-box {
+      background: #ffffff;
+      border-radius: var(--radius-lg);
+      max-width: 680px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow-lg);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      position: relative;
+    }
+
+    .modal-close-btn {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      background: none;
+      border: none;
+      font-size: 20px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .modal-box h2 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 22px;
+      color: var(--text-navy);
+      font-weight: 700;
+    }
+
+    .modal-box p, .modal-box li {
+      font-size: 14px;
+      color: var(--text-body);
+      line-height: 1.6;
+    }
+
+    .modal-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 13px;
+    }
+
+    .modal-table th, .modal-table td {
+      border: 1px solid var(--border-color);
+      padding: 8px 12px;
+      text-align: left;
+    }
+
+    .modal-table th {
+      background-color: var(--bg-subtle);
+      font-weight: 600;
+      color: var(--text-navy);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-container">
+      <div class="brand-link" onclick="window.scrollTo({top: 0, behavior: 'smooth'})">
+        <div class="brand-icon-box">
+          <!-- Search / Scan Shield SVG Icon -->
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <circle cx="12" cy="11" r="3"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Deepfake Detection</h1>
+          <p>Dual-Domain Forensic Lab</p>
+        </div>
+      </div>
+
+      <nav class="nav-links">
+        <button class="nav-link" onclick="switchTab('image')">Home</button>
+        <button class="nav-link" onclick="openModal('toolsModal')">Detection Tools</button>
+        <button class="nav-link" onclick="openModal('aboutModal')">About</button>
+        <button class="nav-link" onclick="openModal('modelModal')">Model Info</button>
+        <div class="system-status-pill">
+          <div class="status-dot"></div>
+          <span>Model Active (926-d)</span>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <!-- HERO SECTION -->
+  <section class="hero-section">
+    <div class="hero-container">
+      <div class="hero-badge">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+        </svg>
+        Vision Transformer + 2D Fast Fourier Transform
+      </div>
+      <h2 class="hero-heading">Deepfake Video Detection Online</h2>
+      <p class="hero-subtitle">
+        AI-powered image and video authenticity analysis. Detect facial manipulations and deepfakes
+        by identifying spatial self-attention cues and frequency-domain up-sampling artifacts.
+      </p>
+
+      <!-- NAVIGATION TABS -->
+      <div class="tabs-wrapper">
+        <div class="tabs-container">
+          <button class="tab-btn active" id="tabImage" onclick="switchTab('image')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <polyline points="21 15 16 10 5 21"/>
+            </svg>
+            Image Detection
+          </button>
+          <button class="tab-btn" id="tabVideo" onclick="switchTab('video')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polygon points="23 7 16 12 23 17 23 7"/>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+            </svg>
+            Video Detection
+          </button>
+          <button class="tab-btn" id="tabResults" onclick="switchTab('results')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+            Analysis Results
+            <span class="tab-counter" id="resultsBadge">Ready</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN WORKSPACE -->
+  <main>
+    <div class="workspace-grid" id="uploadWorkspace">
+      <!-- LEFT COLUMN: MEDIA UPLOAD -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="17 8 12 3 7 8"/>
+              <line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            Upload Media
+          </div>
+          <span class="card-badge" id="modeBadge">Image Mode</span>
+        </div>
+
+        <!-- Drag and Drop Zone -->
+        <div class="drop-zone" id="dropZone">
+          <div class="upload-icon-circle">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/>
+              <path d="M12 12v9"/>
+              <path d="m16 16-4-4-4 4"/>
+            </svg>
+          </div>
+          <h3 id="dropTitle">Choose file to upload or drag and drop it here</h3>
+          <p id="dropSubtitle">Supports PNG, JPG, JPEG, WEBP (up to 25 MB)</p>
+          <button type="button" class="btn-browse" onclick="document.getElementById('fileInput').click()">
+            Browse Files
+          </button>
+          <input type="file" id="fileInput">
+        </div>
+
+        <!-- Selected File Information Strip -->
+        <div class="file-info-strip" id="fileInfoStrip">
+          <div class="file-info-left">
+            <div class="file-icon-box" id="fileIcon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+              </svg>
+            </div>
+            <div>
+              <div class="file-name" id="fileNameText">filename.png</div>
+              <div class="file-size" id="fileSizeText">2.4 MB</div>
+            </div>
+          </div>
+          <button type="button" class="btn-remove-file" onclick="clearSelectedFile()" title="Remove file">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Quick Benchmark Test Samples -->
+        <div class="samples-box">
+          <span class="samples-header-text">Or test with verified FaceForensics++ benchmark samples:</span>
+          <div class="sample-buttons-grid">
+            <button type="button" class="btn-sample" onclick="loadSample('real_image')">
+              <span class="sample-pill-real"></span>
+              <span>Real Image (866)</span>
+            </button>
+            <button type="button" class="btn-sample" onclick="loadSample('deepfake_image')">
+              <span class="sample-pill-fake"></span>
+              <span>Deepfake Image (866_878)</span>
+            </button>
+            <button type="button" class="btn-sample" onclick="loadSample('real_video')">
+              <span class="sample-pill-real"></span>
+              <span>Real Video (866.mp4)</span>
+            </button>
+            <button type="button" class="btn-sample" onclick="loadSample('deepfake_video')">
+              <span class="sample-pill-fake"></span>
+              <span>Deepfake Video (866_878.mp4)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Analysis Progress Indicator -->
+        <div class="progress-panel" id="progressPanel">
+          <div class="progress-status-row">
+            <span id="progressMessage">Evaluating dual-domain spatial & frequency features...</span>
+            <span id="progressPercent">Analyzing</span>
+          </div>
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Action Button -->
+        <button type="button" class="btn-analyze" id="analyzeBtn" disabled onclick="executeInference()">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+          Analyze Media
+        </button>
+      </div>
+
+      <!-- RIGHT COLUMN: MEDIA PREVIEW -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            Media Preview
+          </div>
+          <span class="card-badge" id="previewStatusBadge">Awaiting Media</span>
+        </div>
+
+        <!-- Empty state placeholder -->
+        <div class="preview-placeholder" id="previewPlaceholder">
+          <div class="preview-placeholder-icon">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/>
+              <line x1="7" y1="2" x2="7" y2="22"/>
+              <line x1="17" y1="2" x2="17" y2="22"/>
+              <line x1="2" y1="12" x2="22" y2="12"/>
+            </svg>
+          </div>
+          <h4>No media selected</h4>
+          <p style="font-size: 13px; max-width: 260px; margin-top: 4px;">
+            Select or drag and drop a file on the left, or pick a sample to view it here.
+          </p>
+        </div>
+
+        <!-- Live media container -->
+        <div class="preview-media-container" id="previewMediaContainer">
+          <div class="media-display-box" id="mediaBox">
+            <img id="imgPreview" src="" alt="Selected Preview" style="display: none;">
+            <video id="vidPreview" controls playsinline style="display: none;"></video>
+          </div>
+
+          <div class="preview-meta-row">
+            <div class="preview-meta-item">
+              <div class="meta-label">Format</div>
+              <div class="meta-val" id="metaFormat">—</div>
+            </div>
+            <div class="preview-meta-item">
+              <div class="meta-label">File Size</div>
+              <div class="meta-val" id="metaSize">—</div>
+            </div>
+            <div class="preview-meta-item">
+              <div class="meta-label">Status</div>
+              <div class="meta-val" id="metaStatus">Ready</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FORENSIC RESULTS REPORT -->
+    <div class="results-section" id="resultsSection" style="display: none;">
+      <!-- Verdict Banner -->
+      <div class="verdict-hero-card idle" id="verdictBanner">
+        <div class="verdict-left">
+          <div class="verdict-icon-box" id="verdictIcon">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 14 14"/>
+            </svg>
+          </div>
+          <div class="verdict-text-group">
+            <h3 id="verdictHeadline">READY FOR ANALYSIS</h3>
+            <p id="verdictSubtext">Upload media or choose a sample to begin inference.</p>
+          </div>
+        </div>
+        <div class="score-badge-box">
+          <div class="score-big-number" id="anomalyScoreNumber">0.0000</div>
+          <div class="score-desc">Anomaly Score (0 - 1)</div>
+        </div>
+      </div>
+
+      <!-- Anomaly Score Meter -->
+      <div class="meter-card">
+        <div class="meter-header">
+          <span>Anomaly Score Meter</span>
+          <span style="font-family: 'JetBrains Mono', monospace; color: var(--text-muted);">
+            Threshold: 0.5000
+          </span>
+        </div>
+        <div class="meter-bar-track">
+          <div class="meter-threshold-marker" title="Decision Threshold = 0.50"></div>
+          <div class="meter-pointer" id="meterPointer" style="left: 0%;"></div>
+        </div>
+        <div class="meter-legend">
+          <span>0.0 (Authentic / Real)</span>
+          <span>Decision Boundary (0.50)</span>
+          <span>1.0 (Manipulated / Deepfake)</span>
+        </div>
+      </div>
+
+      <!-- Dual Forensic Inspection Cards -->
+      <div class="forensic-duo-grid">
+        <div class="forensic-card">
+          <div class="forensic-card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="4"/>
+              <path d="M6 20v-2a6 6 0 0 1 12 0v2"/>
+            </svg>
+            Preprocessed Facial Crop (224×224 RGB)
+          </div>
+          <div class="forensic-img-box">
+            <img id="cropPreviewImg" src="" alt="Facial Crop Preview">
+          </div>
+          <div class="forensic-caption" id="cropCaption">
+            Detected facial crop with 25% margin padding and Lanczos-4 interpolation matching Phase 1 preprocessing.
+          </div>
+        </div>
+
+        <div class="forensic-card">
+          <div class="forensic-card-title">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M2 12h20"/>
+              <path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6"/>
+              <path d="m4 8 4-4 4 4 4-4 4 4"/>
+            </svg>
+            2D-FFT Log-Magnitude Spectrum
+          </div>
+          <div class="forensic-img-box">
+            <img id="fftPreviewImg" src="" alt="2D-FFT Spectrum">
+          </div>
+          <div class="forensic-caption">
+            Shifted 2D Fourier power distribution highlighting high-frequency upsampling grid artifacts.
+          </div>
+        </div>
+      </div>
+
+      <!-- Per-Frame Video Results (Visible when video analyzed) -->
+      <div class="video-timeline-card" id="videoTimelineCard" style="display: none;">
+        <div class="timeline-title-row">
+          <h4>Per-Frame Temporal Analysis</h4>
+          <div class="timeline-stats-pills" id="timelineStatsPills">
+            <span class="stat-pill" id="statSampledFrames">Sampled: 8</span>
+            <span class="stat-pill" id="statVoteRatio">Vote Ratio: 0%</span>
+            <span class="stat-pill" id="statMeanScore">Mean Score: 0.00</span>
+          </div>
+        </div>
+        <div class="timeline-grid" id="timelineGrid"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-container">
+      <div class="disclaimer-box">
+        <strong>Research Prototype Notice:</strong> This deepfake detection system is a research prototype developed for academic demonstration. Anomaly scores represent relative neural network activations trained on FaceForensics++ c23 video sequences, not calibrated Bayesian probabilities. Predictions should not be used as sole evidence for legal, biometric, or judicial decisions.
+      </div>
+      <div class="footer-copy">
+        Deepfake Detection Project • Department of Electronics and Communication Engineering (ECE) • B.Tech Major Project<br>
+        Powered by PyTorch, Vision Transformers (ViT-Base/16), 2D-FFT Frequency Analysis & OpenCV YuNet
+      </div>
+    </div>
+  </footer>
+
+  <!-- ABOUT MODAL -->
+  <div class="modal-overlay" id="aboutModal" onclick="closeModalOnBackdrop(event, 'aboutModal')">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closeModal('aboutModal')">&times;</button>
+      <h2>About the Project</h2>
+      <p>
+        <strong>Title:</strong> Deepfake Image and Video Detection Using Vision Transformers and Fourier Transform<br>
+        <strong>Department:</strong> Electronics and Communication Engineering (ECE), B.Tech Major Project.
+      </p>
+      <p>
+        Modern deepfake generation techniques (Autoencoders, GANs, Diffusion models) synthesize remarkably realistic facial imagery. However, generative pipelines leave subtle artifacts:
+      </p>
+      <ul style="padding-left: 20px;">
+        <li><strong>Spatial Discrepancies:</strong> Inconsistencies in facial geometry, eye reflections, and boundary blending captured effectively by Vision Transformer self-attention.</li>
+        <li><strong>Spectral Anomaly Signatures:</strong> Periodic artifacts and high-frequency discrepancies induced by convolutional upsampling and deconvolution operations, exposed via 2D Fast Fourier Transform.</li>
+      </ul>
+      <p>
+        This forensic tool unifies both domains into an integrated 926-dimensional multimodal classifier for high-recall media verification.
+      </p>
+    </div>
+  </div>
+
+  <!-- MODEL INFO MODAL -->
+  <div class="modal-overlay" id="modelModal" onclick="closeModalOnBackdrop(event, 'modelModal')">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closeModal('modelModal')">&times;</button>
+      <h2>Model Architecture & Specifications</h2>
+      <p>
+        The forensic classification engine unifies frequency-domain representations and spatial transformer embeddings:
+      </p>
+      <table class="modal-table">
+        <tr><th>Component</th><th>Dimension</th><th>Description</th></tr>
+        <tr><td>Fourier RPS</td><td>158 bins</td><td>Azimuthally-averaged 2D-FFT radial power spectrum from DC center</td></tr>
+        <tr><td>ViT Spatial CLS</td><td>768 dims</td><td>torchvision pretrained ViT-Base/16 global class token embedding</td></tr>
+        <tr><td><strong>Fused Feature Vector</strong></td><td><strong>926 dims</strong></td><td>Concatenated multimodal vector [FFT: 0-157 | ViT: 158-925]</td></tr>
+        <tr><td>Scaler</td><td>StandardScaler</td><td>Zero-leakage normalization fitted strictly on training partition</td></tr>
+        <tr><td>Classifier Head</td><td>MLP</td><td>926 &rarr; 256 (ReLU, Dropout 0.3) &rarr; 64 (ReLU, Dropout 0.3) &rarr; 1 (Logit)</td></tr>
+        <tr><td>Loss Function</td><td>BCEWithLogitsLoss</td><td>Trained with AdamW optimizer (learning rate 1e-3, weight decay 1e-4)</td></tr>
+      </table>
+      <h3 style="margin-top: 14px; font-size: 16px; color: var(--text-navy);">Measured Performance (Held-Out Test Set)</h3>
+      <table class="modal-table">
+        <tr><th>Metric</th><th>Score</th><th>Forensic Note</th></tr>
+        <tr><td>ROC-AUC</td><td><strong>0.9883</strong></td><td>Outstanding cross-entropy anomaly discrimination</td></tr>
+        <tr><td>Recall (Sensitivity)</td><td><strong>100.0%</strong></td><td>16 / 16 deepfakes detected without false negatives</td></tr>
+        <tr><td>Precision</td><td><strong>55.17%</strong></td><td>High concentration of manipulated candidate detections</td></tr>
+        <tr><td>F1-Score</td><td><strong>0.7111</strong></td><td>Balanced metric across cross-video partitions</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- DETECTION TOOLS MODAL -->
+  <div class="modal-overlay" id="toolsModal" onclick="closeModalOnBackdrop(event, 'toolsModal')">
+    <div class="modal-box">
+      <button class="modal-close-btn" onclick="closeModal('toolsModal')">&times;</button>
+      <h2>Forensic Detection Tools</h2>
+      <p>
+        The forensic lab offers two specialized analysis pipelines:
+      </p>
+      <h3 style="font-size: 15px; color: var(--text-navy); margin-top: 8px;">1. Image Analysis Pipeline</h3>
+      <p>
+        Accepts static images (.png, .jpg, .webp). The image is scanned with OpenCV YuNet for face detection. If a face is found, it is cropped with a 25% boundary expansion margin and resized to 224&times;224 RGB via Lanczos interpolation. The 158-d FFT radial spectrum and 768-d ViT CLS embedding are extracted and evaluated.
+      </p>
+      <h3 style="font-size: 15px; color: var(--text-navy); margin-top: 12px;">2. Video Temporal Analysis Pipeline</h3>
+      <p>
+        Accepts video sequences (.mp4, .avi, .mov). The engine uniformly samples frames between 5% and 95% of total video duration. Every sampled frame is checked for facial boundaries and independently evaluated. An aggregated video verdict is generated using both mean anomaly scoring and majority voting.
+      </p>
+    </div>
+  </div>
+
+  <!-- CLIENT-SIDE JAVASCRIPT -->
+  <script>
+    let currentMode = 'image'; // 'image' or 'video'
+    let selectedFile = null;
+    let selectedSampleKey = null;
+
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const fileInfoStrip = document.getElementById('fileInfoStrip');
+    const fileNameText = document.getElementById('fileNameText');
+    const fileSizeText = document.getElementById('fileSizeText');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const progressPanel = document.getElementById('progressPanel');
+    const progressMessage = document.getElementById('progressMessage');
+    const previewPlaceholder = document.getElementById('previewPlaceholder');
+    const previewMediaContainer = document.getElementById('previewMediaContainer');
+    const imgPreview = document.getElementById('imgPreview');
+    const vidPreview = document.getElementById('vidPreview');
+    const metaFormat = document.getElementById('metaFormat');
+    const metaSize = document.getElementById('metaSize');
+    const previewStatusBadge = document.getElementById('previewStatusBadge');
+    const modeBadge = document.getElementById('modeBadge');
+    const dropTitle = document.getElementById('dropTitle');
+    const dropSubtitle = document.getElementById('dropSubtitle');
+    const resultsSection = document.getElementById('resultsSection');
+    const resultsBadge = document.getElementById('resultsBadge');
+
+    // Drag and Drop Events
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length > 0) {
+        handleFileSelection(e.dataTransfer.files[0]);
+      }
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files.length > 0) {
+        handleFileSelection(e.target.files[0]);
+      }
+    });
+
+    function switchTab(mode) {
+      document.getElementById('tabImage').classList.remove('active');
+      document.getElementById('tabVideo').classList.remove('active');
+      document.getElementById('tabResults').classList.remove('active');
+
+      if (mode === 'image') {
+        currentMode = 'image';
+        document.getElementById('tabImage').classList.add('active');
+        document.getElementById('uploadWorkspace').style.display = 'grid';
+        modeBadge.textContent = 'Image Mode';
+        dropTitle.textContent = 'Choose image to upload or drag and drop';
+        dropSubtitle.textContent = 'Supports PNG, JPG, JPEG, WEBP (up to 25 MB)';
+        fileInput.accept = 'image/*';
+      } else if (mode === 'video') {
+        currentMode = 'video';
+        document.getElementById('tabVideo').classList.add('active');
+        document.getElementById('uploadWorkspace').style.display = 'grid';
+        modeBadge.textContent = 'Video Mode';
+        dropTitle.textContent = 'Choose MP4 video to upload or drag and drop';
+        dropSubtitle.textContent = 'Supports MP4, AVI, MOV, WEBM (up to 100 MB)';
+        fileInput.accept = 'video/*';
+      } else if (mode === 'results') {
+        document.getElementById('tabResults').classList.add('active');
+        resultsSection.style.display = 'flex';
+        resultsSection.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    function handleFileSelection(file) {
+      const ext = '.' + file.name.split('.').pop().toLowerCase();
+      const isVideo = ['.mp4', '.avi', '.mov', '.mkv', '.webm'].includes(ext);
+
+      // Validate size
+      if (isVideo && file.size > 100 * 1024 * 1024) {
+        alert('File size exceeds video limit of 100 MB.');
+        return;
+      }
+      if (!isVideo && file.size > 25 * 1024 * 1024) {
+        alert('File size exceeds image limit of 25 MB.');
+        return;
+      }
+
+      selectedFile = file;
+      selectedSampleKey = null;
+
+      // Update mode if needed
+      if (isVideo && currentMode !== 'video') {
+        switchTab('video');
+      } else if (!isVideo && currentMode !== 'image') {
+        switchTab('image');
+      }
+
+      // Update upload strip
+      fileInfoStrip.style.display = 'flex';
+      fileNameText.textContent = file.name;
+      fileSizeText.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+      analyzeBtn.disabled = false;
+
+      // Update right-hand preview
+      previewPlaceholder.style.display = 'none';
+      previewMediaContainer.style.display = 'flex';
+      metaFormat.textContent = ext.toUpperCase().replace('.', '');
+      metaSize.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+      previewStatusBadge.textContent = 'Ready for analysis';
+
+      const fileUrl = URL.createObjectURL(file);
+      if (isVideo) {
+        imgPreview.style.display = 'none';
+        vidPreview.style.display = 'block';
+        vidPreview.src = fileUrl;
+        vidPreview.load();
+      } else {
+        vidPreview.style.display = 'none';
+        imgPreview.style.display = 'block';
+        imgPreview.src = fileUrl;
+      }
+    }
+
+    function loadSample(sampleKey) {
+      selectedFile = null;
+      selectedSampleKey = sampleKey;
+      fileInput.value = '';
+
+      const isVideo = sampleKey.includes('video');
+      if (isVideo && currentMode !== 'video') {
+        switchTab('video');
+      } else if (!isVideo && currentMode !== 'image') {
+        switchTab('image');
+      }
+
+      const sampleNames = {
+        'real_image': 'ff_real_866_f0025.png (Real Sample)',
+        'deepfake_image': 'ff_df_866_878_f0025.png (Deepfake Sample)',
+        'real_video': '866.mp4 (FaceForensics++ Real Video)',
+        'deepfake_video': '866_878.mp4 (FaceForensics++ Deepfake Video)'
+      };
+
+      fileInfoStrip.style.display = 'flex';
+      fileNameText.textContent = sampleNames[sampleKey] || sampleKey;
+      fileSizeText.textContent = 'Benchmark Sample';
+      analyzeBtn.disabled = false;
+
+      previewPlaceholder.style.display = 'none';
+      previewMediaContainer.style.display = 'flex';
+      metaFormat.textContent = isVideo ? 'MP4' : 'PNG';
+      metaSize.textContent = 'Verified Sample';
+      previewStatusBadge.textContent = 'Sample Loaded';
+
+      // Load media preview via server media endpoint
+      const mediaUrl = '/api/sample-media?key=' + encodeURIComponent(sampleKey);
+      if (isVideo) {
+        imgPreview.style.display = 'none';
+        vidPreview.style.display = 'block';
+        vidPreview.src = mediaUrl;
+        vidPreview.load();
+      } else {
+        vidPreview.style.display = 'none';
+        imgPreview.style.display = 'block';
+        imgPreview.src = mediaUrl;
+      }
+
+      // Automatically execute inference on sample for instant user feedback
+      executeInference();
+    }
+
+    function clearSelectedFile() {
+      selectedFile = null;
+      selectedSampleKey = null;
+      fileInput.value = '';
+      fileInfoStrip.style.display = 'none';
+      analyzeBtn.disabled = true;
+
+      previewPlaceholder.style.display = 'flex';
+      previewMediaContainer.style.display = 'none';
+      imgPreview.src = '';
+      vidPreview.src = '';
+      previewStatusBadge.textContent = 'Awaiting Media';
+    }
+
+    async function executeInference() {
+      if (!selectedFile && !selectedSampleKey) return;
+
+      analyzeBtn.disabled = true;
+      progressPanel.style.display = 'flex';
+      progressMessage.textContent = 'Running facial detection & feature extraction...';
+
+      const formData = new FormData();
+      if (selectedFile) {
+        formData.append('file', selectedFile);
+      } else if (selectedSampleKey) {
+        formData.append('sample_key', selectedSampleKey);
+      }
+
+      try {
+        const response = await fetch('/api/predict', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await response.json();
+        progressPanel.style.display = 'none';
+        analyzeBtn.disabled = false;
+
+        renderResults(data);
+      } catch (err) {
+        progressPanel.style.display = 'none';
+        analyzeBtn.disabled = false;
+        alert('Inference request failed: ' + err.message);
+      }
+    }
+
+    function renderResults(data) {
+      resultsSection.style.display = 'flex';
+      resultsBadge.textContent = 'Available';
+      resultsSection.scrollIntoView({ behavior: 'smooth' });
+
+      const banner = document.getElementById('verdictBanner');
+      const icon = document.getElementById('verdictIcon');
+      const headline = document.getElementById('verdictHeadline');
+      const subtext = document.getElementById('verdictSubtext');
+      const scoreNum = document.getElementById('anomalyScoreNumber');
+      const meterPointer = document.getElementById('meterPointer');
+      const cropImg = document.getElementById('cropPreviewImg');
+      const fftImg = document.getElementById('fftPreviewImg');
+      const cropCaption = document.getElementById('cropCaption');
+      const videoTimelineCard = document.getElementById('videoTimelineCard');
+      const timelineGrid = document.getElementById('timelineGrid');
+
+      if (data.status === 'ERROR') {
+        banner.className = 'verdict-hero-card warn';
+        headline.textContent = 'ANALYSIS ERROR';
+        subtext.textContent = data.error || 'Failed to process media file.';
+        scoreNum.textContent = 'N/A';
+        meterPointer.style.left = '0%';
+        alert('Error: ' + (data.error || 'Failed to process media.'));
+        return;
+      }
+
+      if (data.status === 'NO_FACE_DETECTED') {
+        banner.className = 'verdict-hero-card warn';
+        headline.textContent = 'NO FACE DETECTED';
+        subtext.textContent = data.message || 'YuNet found no facial regions with adequate confidence.';
+        scoreNum.textContent = 'N/A';
+        meterPointer.style.left = '0%';
+        videoTimelineCard.style.display = 'none';
+        return;
+      }
+
+      const isFake = data.prediction === 'DEEPFAKE';
+      const score = data.score !== undefined ? data.score : (data.mean_score || 0.0);
+
+      banner.className = 'verdict-hero-card ' + (isFake ? 'fake' : 'real');
+      headline.textContent = isFake ? 'SYNTHETIC / DEEPFAKE DETECTED' : 'AUTHENTIC / REAL MEDIA';
+      subtext.textContent = isFake
+        ? 'High probability of facial forgery. Spatial and frequency anomalies exceed threshold.'
+        : 'Media appears genuine. No significant synthesis artifacts detected across dual domains.';
+
+      scoreNum.textContent = score.toFixed(4);
+
+      // Position anomaly meter pointer (clamped between 0 and 100)
+      const clampedPct = Math.max(0, Math.min(100, score * 100));
+      meterPointer.style.left = clampedPct + '%';
+
+      // Previews
+      if (data.previews) {
+        if (data.previews.crop) cropImg.src = 'data:image/png;base64,' + data.previews.crop;
+        if (data.previews.fft) fftImg.src = 'data:image/png;base64,' + data.previews.fft;
+      }
+
+      if (data.bbox) {
+        cropCaption.textContent = `YuNet face detection bounding box [${data.bbox.join(', ')}], confidence: ${(data.face_confidence * 100).toFixed(1)}%`;
+      }
+
+      // Video Per-Frame Breakdown
+      if (data.per_frame_results && data.per_frame_results.length > 0) {
+        videoTimelineCard.style.display = 'flex';
+        timelineGrid.innerHTML = '';
+
+        document.getElementById('statSampledFrames').textContent = 'Frames: ' + data.per_frame_results.length;
+        document.getElementById('statVoteRatio').textContent = 'Vote Ratio: ' + ((data.vote_ratio || 0) * 100).toFixed(1) + '%';
+        document.getElementById('statMeanScore').textContent = 'Mean Score: ' + (data.mean_score || 0).toFixed(4);
+
+        data.per_frame_results.forEach(frame => {
+          const card = document.createElement('div');
+          const isFrameFake = frame.prediction === 'DEEPFAKE';
+          card.className = 'frame-card ' + (isFrameFake ? 'fake' : 'real');
+
+          const thumbSrc = frame.thumbnail ? ('data:image/jpeg;base64,' + frame.thumbnail) : '';
+          card.innerHTML = `
+            ${thumbSrc ? `<img src="${thumbSrc}" class="frame-thumb" alt="F${frame.frame_index}">` : ''}
+            <div class="frame-idx">F${frame.frame_index} (${frame.timestamp_sec}s)</div>
+            <div class="frame-score">Score: ${frame.score.toFixed(3)}</div>
+            <span class="frame-badge ${isFrameFake ? 'fake' : 'real'}">${frame.prediction}</span>
+          `;
+          timelineGrid.appendChild(card);
+        });
+      } else {
+        videoTimelineCard.style.display = 'none';
+      }
+    }
+
+    // Modal helpers
+    function openModal(id) {
+      document.getElementById(id).style.display = 'flex';
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).style.display = 'none';
+    }
+
+    function closeModalOnBackdrop(e, id) {
+      if (e.target.id === id) {
+        closeModal(id);
+      }
+    }
+  </script>
+</body>
+</html>
+"""
+
+
+class DemoRequestHandler(BaseHTTPRequestHandler):
+    """HTTP Request handler serving redesigned UI, media streaming, and REST API."""
+
+    predictor: Optional[DeepfakePredictor] = None
+    image_detector: Optional[ImageDeepfakeDetector] = None
+    video_detector: Optional[VideoDeepfakeDetector] = None
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        path = parsed.path
+
+        if path in {"/", "/index", "/index.html"}:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(HTML_TEMPLATE.encode("utf-8"))
+
+        elif path == "/api/status":
+            self._send_json({
+                "status": "ONLINE",
+                "phase": "Phase 5 Inference Active",
+                "feature_dimension": 926,
+                "components": ["FFT-RPS-158", "ViT-CLS-768"],
+            })
+
+        elif path == "/api/sample-media":
+            self._handle_serve_sample(parsed.query)
+
+        else:
+            self.send_error(404, "Endpoint Not Found")
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/predict":
+            self._handle_predict()
+        else:
+            self.send_error(404, "Endpoint Not Found")
+
+    def _handle_serve_sample(self, query_string: str):
+        """Serve media for preview playback when user clicks sample buttons."""
+        params = parse_qs(query_string)
+        sample_key = params.get("key", [""])[0]
+
+        if sample_key not in BENCHMARK_SAMPLES:
+            self.send_error(404, "Unknown sample key")
+            return
+
+        sample_info = BENCHMARK_SAMPLES[sample_key]
+        sample_path = Path(sample_info["path"])
+
+        if not sample_path.exists():
+            self.send_error(404, f"Sample file not found: {sample_path.name}")
+            return
+
+        mime_type, _ = mimetypes.guess_type(str(sample_path))
+        if mime_type is None:
+            mime_type = "video/mp4" if sample_info["type"] == "video" else "image/png"
+
+        try:
+            with open(sample_path, "rb") as f:
+                content = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", mime_type)
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Accept-Ranges", "bytes")
+            self.end_headers()
+            self.wfile.write(content)
+        except Exception as e:
+            self.send_error(500, f"Error reading sample: {e}")
+
+    def _handle_predict(self):
+        """Handle media upload or sample reference and invoke real inference."""
+        content_type = self.headers.get("Content-Type", "")
+        content_length = int(self.headers.get("Content-Length", 0))
+
+        if content_length > MAX_VIDEO_SIZE_BYTES:
+            self._send_json({"status": "ERROR", "error": "File size exceeds 100 MB limit."}, 400)
+            return
+
+        body = self.rfile.read(content_length)
+        upload_dir = Path("outputs/demo_uploads")
+        upload_dir.mkdir(parents=True, exist_ok=True)
+
+        target_file_path: Optional[Path] = None
+        is_sample = False
+
+        if "multipart/form-data" in content_type and "boundary=" in content_type:
+            try:
+                boundary = content_type.split("boundary=")[1].split(";")[0].strip().encode("utf-8")
+                parts = body.split(b"--" + boundary)
+
+                for part in parts:
+                    if b'name="sample_key"' in part:
+                        _, val = part.split(b"\r\n\r\n", 1)
+                        key = val.rstrip(b"\r\n-").decode("utf-8", errors="ignore").strip()
+                        if key in BENCHMARK_SAMPLES:
+                            target_file_path = Path(BENCHMARK_SAMPLES[key]["path"])
+                            is_sample = True
+                            break
+                    elif b'filename="' in part:
+                        header_part, file_bytes = part.split(b"\r\n\r\n", 1)
+                        # Extract sanitized filename
+                        cd_line = [line for line in header_part.split(b"\r\n") if b"Content-Disposition:" in line][0].decode("utf-8", errors="ignore")
+                        raw_fname = Path(cd_line.split('filename="')[1].split('"')[0]).name
+                        clean_bytes = file_bytes.rstrip(b"\r\n-")
+
+                        # Validate file extension
+                        ext = Path(raw_fname).suffix.lower()
+                        if ext not in ALLOWED_IMAGE_EXTS and ext not in ALLOWED_VIDEO_EXTS:
+                            self._send_json({"status": "ERROR", "error": f"Unsupported file type: {ext}"}, 400)
+                            return
+
+                        temp_path = upload_dir / f"upload_{os.getpid()}_{raw_fname}"
+                        with open(temp_path, "wb") as out_f:
+                            out_f.write(clean_bytes)
+                        target_file_path = temp_path
+                        break
+            except Exception as err:
+                self._send_json({"status": "ERROR", "error": f"Failed to parse upload request: {err}"}, 400)
+                return
+
+        elif "application/json" in content_type:
+            try:
+                data = json.loads(body.decode("utf-8"))
+                if "sample_key" in data and data["sample_key"] in BENCHMARK_SAMPLES:
+                    target_file_path = Path(BENCHMARK_SAMPLES[data["sample_key"]]["path"])
+                    is_sample = True
+            except Exception:
+                pass
+
+        if not target_file_path or not target_file_path.exists():
+            self._send_json({"status": "ERROR", "error": "No valid media file received."}, 400)
+            return
+
+        suffix = target_file_path.suffix.lower()
+        is_video = suffix in ALLOWED_VIDEO_EXTS
+
+        try:
+            if is_video:
+                result = self.video_detector.detect_video(
+                    target_file_path,
+                    include_thumbnails=True,
+                )
+            else:
+                result = self.image_detector.detect_image(target_file_path)
+
+            # Generate base64 visual previews for face crop and FFT spectrum
+            previews = self._generate_previews(target_file_path, is_video)
+            result["previews"] = previews
+
+            # Sanitize paths to avoid exposing full machine filepaths
+            result["media_filename"] = target_file_path.name
+            if "video_path" in result:
+                result["video_path"] = target_file_path.name
+            if "image_path" in result:
+                result["image_path"] = target_file_path.name
+
+            self._send_json(result)
+
+        except Exception as err:
+            logger.exception(f"Inference error on {target_file_path.name}: {err}")
+            self._send_json({"status": "ERROR", "error": f"Inference pipeline error: {str(err)}"}, 500)
+
+        finally:
+            # Clean up uploaded temporary files
+            if not is_sample and target_file_path and target_file_path.exists() and "outputs/demo_uploads" in str(target_file_path):
+                try:
+                    target_file_path.unlink()
+                except Exception:
+                    pass
+
+    def _generate_previews(self, file_path: Path, is_video: bool) -> Dict[str, Optional[str]]:
+        """Generate base64 thumbnails for face crop and 2D-FFT log-magnitude spectrum."""
+        previews = {"crop": None, "fft": None}
+        try:
+            if is_video:
+                cap = cv2.VideoCapture(str(file_path))
+                total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+                cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, total // 2))
+                ret, frame = cap.read()
+                cap.release()
+                if ret and frame is not None:
+                    crop, _, _ = self.image_detector._detect_and_crop_face(frame)
+                    if crop is None:
+                        crop = Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)).resize((224, 224))
+                else:
+                    return previews
+            else:
+                with Image.open(file_path) as img:
+                    crop, _, _ = self.image_detector._detect_and_crop_face(cv2.cvtColor(np.array(img.convert("RGB")), cv2.COLOR_RGB2BGR))
+                    if crop is None:
+                        crop = img.convert("RGB").resize((224, 224), Image.Resampling.LANCZOS)
+
+            # 1. Base64 Crop
+            crop_buf = io.BytesIO()
+            crop.save(crop_buf, format="PNG")
+            previews["crop"] = base64.b64encode(crop_buf.getvalue()).decode("utf-8")
+
+            # 2. Base64 FFT Spectrum
+            gray_arr = np.asarray(crop.convert("L"), dtype=np.float64) / 255.0
+            fft_shifted = compute_2d_fft(gray_arr)
+            logmag = compute_log_magnitude_spectrum(fft_shifted)
+            norm_mag = ((logmag - logmag.min()) / (logmag.max() - logmag.min() + 1e-8) * 255).astype(np.uint8)
+            colored_mag = cv2.applyColorMap(norm_mag, cv2.COLORMAP_VIRIDIS)
+            fft_pil = Image.fromarray(cv2.cvtColor(colored_mag, cv2.COLOR_BGR2RGB))
+            fft_buf = io.BytesIO()
+            fft_pil.save(fft_buf, format="PNG")
+            previews["fft"] = base64.b64encode(fft_buf.getvalue()).decode("utf-8")
+
+        except Exception as e:
+            logger.warning(f"Failed to generate previews: {e}")
+
+        return previews
+
+    def _send_json(self, payload: Dict, status_code: int = 200) -> None:
+        def _default(o):
+            if isinstance(o, (np.integer,)):
+                return int(o)
+            elif isinstance(o, (np.floating,)):
+                return float(o)
+            elif isinstance(o, np.ndarray):
+                return o.tolist()
+            return str(o)
+
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        self.wfile.write(json.dumps(payload, indent=2, default=_default).encode("utf-8"))
+
+    def log_message(self, format, *args):
+        # Mute default request logs for clean terminal output
+        pass
+
+
+def launch_web_demo(
+    checkpoint_path: Path,
+    scaler_path: Optional[Path] = None,
+    host: str = "127.0.0.1",
+    port: int = 8080,
+    device: str = "cpu",
+) -> None:
+    """
+    Launch local HTTP demonstration server on specified port.
+    """
+    predictor = DeepfakePredictor(
+        checkpoint_path=checkpoint_path,
+        scaler_path=scaler_path,
+        device=device,
+    )
+    image_detector = ImageDeepfakeDetector(predictor=predictor)
+    video_detector = VideoDeepfakeDetector(predictor=predictor)
+
+    DemoRequestHandler.predictor = predictor
+    DemoRequestHandler.image_detector = image_detector
+    DemoRequestHandler.video_detector = video_detector
+
+    server_address = (host, port)
+    try:
+        httpd = ThreadingHTTPServer(server_address, DemoRequestHandler)
+    except OSError:
+        port = 8085
+        server_address = (host, port)
+        httpd = ThreadingHTTPServer(server_address, DemoRequestHandler)
+
+    print("\n" + "=" * 76)
+    print("PHASE 5: LOCAL INTERACTIVE WEB DEMONSTRATION SERVER")
+    print(f"  URL:              http://{host}:{port}/")
+    print(f"  Checkpoint:       {checkpoint_path}")
+    print(f"  Feature Vector:   926 dimensions (158-d FFT + 768-d ViT)")
+    print(f"  Serving live:     Deepfake Video Detection Online")
+    print("  Press Ctrl+C in terminal to stop.")
+    print("=" * 76 + "\n")
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping web demo server...")
+        httpd.server_close()
+        print("Server stopped cleanly.")
+
+
+if __name__ == "__main__":
+    _ckpt = Path("outputs/fusion/checkpoints/best_checkpoint.pt")
+    launch_web_demo(_ckpt)
