@@ -47,6 +47,7 @@ outputs/fourier/
 outputs/vit/
 outputs/demo_uploads/
 dataset/demo_backup/
+dataset/raw/demo_backup/
 
 # Keep .gitkeep placeholders in outputs
 !outputs/statistics/.gitkeep
@@ -69,6 +70,7 @@ Thumbs.db
 *.ckpt
 *.bin
 !outputs/fusion/checkpoints/best_checkpoint.pt
+!ablation_study/results/checkpoints/*.pt
 
 # Logs
 *.log
