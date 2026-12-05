@@ -1,0 +1,14 @@
+{
+  "timestamp_utc": "2026-12-05T16:37:00.787681+00:00",
+  "fold_leakage_verified": true,
+  "n_frames": 640,
+  "n_pairs": 5,
+  "source_sha256": {
+    "independent_pair_evaluation/frame_manifest.csv": "0f7ea4ac2822f017e192e5ca2a8256398f0238c9de5a01f5f1d47b9e01eb06e1",
+    "threshold_stability_evaluation/frozen_predictions_with_thresholds.csv": "ecbaf43481c2fc3b677787563a61eb2192d8f7594de8c8c78d22f91ba6e5c5c8",
+    "degradation_aware_evaluation/features/eval_clean_224.npz": "3f372d6394a38e6f7a3e93cb506b64ea1f0591997947812ee2901d611d49cacb",
+    "clean_degradation_balanced_evaluation/features/train_mild_0.npz": "b48b93e19b31506510d486c96059dbe694528864ed4b94d5838fd6a78a5be820",
+    "clean_degradation_balanced_evaluation/features/train_mild_1.npz": "c2e318d62d71dfbb7f9492a31564b2d3e2f44f87db85dda686e4f3754eb2e28d",
+    "clean_degradation_balanced_evaluation/folds/mild_70_30/fold_1/checkpoints/model.pt": "7ffa0507a4e11a819b57aea33db5acf53b6c915acf3fba9db6c317aaace879bb"
+  }
+}

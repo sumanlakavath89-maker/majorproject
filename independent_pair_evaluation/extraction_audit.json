@@ -1,0 +1,178 @@
+{
+  "frames_per_video_requested": 32,
+  "total_videos": 20,
+  "total_requested_frames": 640,
+  "total_extracted_frames": 640,
+  "total_failed_frames": 0,
+  "adjacent_offset_substitution_used": false,
+  "yunet_score_threshold": 0.8,
+  "margin_ratio": 0.25,
+  "min_crop_dim": 30,
+  "target_size": [
+    224,
+    224
+  ],
+  "failures": [],
+  "per_video_summary": [
+    {
+      "pair_id": "183_253",
+      "source_video_id": "183",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "183_253",
+      "source_video_id": "253",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "183_253",
+      "source_video_id": "183_253",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "183_253",
+      "source_video_id": "253_183",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "469_481",
+      "source_video_id": "469",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "469_481",
+      "source_video_id": "481",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "469_481",
+      "source_video_id": "469_481",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "469_481",
+      "source_video_id": "481_469",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "585_599",
+      "source_video_id": "585",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "585_599",
+      "source_video_id": "599",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "585_599",
+      "source_video_id": "585_599",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "585_599",
+      "source_video_id": "599_585",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "672_720",
+      "source_video_id": "672",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "672_720",
+      "source_video_id": "720",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "672_720",
+      "source_video_id": "672_720",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "672_720",
+      "source_video_id": "720_672",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "866_878",
+      "source_video_id": "866",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "866_878",
+      "source_video_id": "878",
+      "class_label": "real",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "866_878",
+      "source_video_id": "866_878",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    },
+    {
+      "pair_id": "866_878",
+      "source_video_id": "878_866",
+      "class_label": "deepfake",
+      "requested_frames": 32,
+      "extracted_frames": 32,
+      "failed_frames": 0
+    }
+  ]
+}

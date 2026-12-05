@@ -1,0 +1,676 @@
+{
+  "timestamp_utc": "2026-12-05T15:44:14.024806+00:00",
+  "environment": {
+    "python": "3.14.6",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3"
+  },
+  "zero_retraining_confirmed": true,
+  "test_labels_used_in_thresholds": false,
+  "artifact_sha256": {
+    "frame_manifest.csv": "0f7ea4ac2822f017e192e5ca2a8256398f0238c9de5a01f5f1d47b9e01eb06e1",
+    "best_checkpoint.pt": "1646322d39db43f2cc9dcfb1c88cf7609ec0a794f5dd2bda80e9e31a8c160d47",
+    "deg_oof_predictions.csv": "28211d155618bf8c4d054f6cd0895a9391b5a7fbf89e13839dd84a4b41d219c0",
+    "bal_oof_predictions.csv": "8c6e264b4957ae1843dbf1297f8752028d569f58e4a3395c3a65c5ec7a8d7fe6"
+  },
+  "fold_leakage_checks": {
+    "fold_1": {
+      "fold": 1,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "469_481",
+          "585_599"
+        ],
+        "val": [
+          "672_720"
+        ],
+        "test": [
+          "866_878"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ],
+        "val": [
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ],
+        "test": [
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "469",
+          "481",
+          "585",
+          "599"
+        ],
+        "val": [
+          "672",
+          "720"
+        ],
+        "test": [
+          "866",
+          "878"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_2": {
+      "fold": 2,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "469_481",
+          "866_878"
+        ],
+        "val": [
+          "585_599"
+        ],
+        "test": [
+          "672_720"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ],
+        "test": [
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "469",
+          "481",
+          "866",
+          "878"
+        ],
+        "val": [
+          "585",
+          "599"
+        ],
+        "test": [
+          "672",
+          "720"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_3": {
+      "fold": 3,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "672_720",
+          "866_878"
+        ],
+        "val": [
+          "469_481"
+        ],
+        "test": [
+          "585_599"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "672",
+          "672_720",
+          "720",
+          "720_672",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "469",
+          "469_481",
+          "481",
+          "481_469"
+        ],
+        "test": [
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "672",
+          "720",
+          "866",
+          "878"
+        ],
+        "val": [
+          "469",
+          "481"
+        ],
+        "test": [
+          "585",
+          "599"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_4": {
+      "fold": 4,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "585_599",
+          "672_720",
+          "866_878"
+        ],
+        "val": [
+          "183_253"
+        ],
+        "test": [
+          "469_481"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "585",
+          "585_599",
+          "599",
+          "599_585",
+          "672",
+          "672_720",
+          "720",
+          "720_672",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "183",
+          "183_253",
+          "253",
+          "253_183"
+        ],
+        "test": [
+          "469",
+          "469_481",
+          "481",
+          "481_469"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "585",
+          "599",
+          "672",
+          "720",
+          "866",
+          "878"
+        ],
+        "val": [
+          "183",
+          "253"
+        ],
+        "test": [
+          "469",
+          "481"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_5": {
+      "fold": 5,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "469_481",
+          "585_599",
+          "672_720"
+        ],
+        "val": [
+          "866_878"
+        ],
+        "test": [
+          "183_253"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "585",
+          "585_599",
+          "599",
+          "599_585",
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ],
+        "val": [
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "test": [
+          "183",
+          "183_253",
+          "253",
+          "253_183"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "469",
+          "481",
+          "585",
+          "599",
+          "672",
+          "720"
+        ],
+        "val": [
+          "866",
+          "878"
+        ],
+        "test": [
+          "183",
+          "253"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    }
+  },
+  "frozen_thresholds_used": {
+    "improved_ln_fusion": {
+      "1": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.7617291808128357,
+        "shrunk_val": 0.6308645904064178,
+        "val_pair": "672_720",
+        "test_pair": "866_878"
+      },
+      "2": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.826933741569519,
+        "shrunk_val": 0.6634668707847595,
+        "val_pair": "585_599",
+        "test_pair": "672_720"
+      },
+      "3": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.35416996479034424,
+        "shrunk_val": 0.4270849823951721,
+        "val_pair": "469_481",
+        "test_pair": "585_599"
+      },
+      "4": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.5884116888046265,
+        "shrunk_val": 0.5442058444023132,
+        "val_pair": "183_253",
+        "test_pair": "469_481"
+      },
+      "5": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.33082476258277893,
+        "shrunk_val": 0.41541238129138947,
+        "val_pair": "866_878",
+        "test_pair": "183_253"
+      }
+    },
+    "mild_70_30": {
+      "1": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.34375467896461487,
+        "shrunk_val": 0.42187733948230743,
+        "val_pair": "672_720",
+        "test_pair": "866_878"
+      },
+      "2": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.8773033618927002,
+        "shrunk_val": 0.6886516809463501,
+        "val_pair": "585_599",
+        "test_pair": "672_720"
+      },
+      "3": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.09976693242788315,
+        "shrunk_val": 0.2998834662139416,
+        "val_pair": "469_481",
+        "test_pair": "585_599"
+      },
+      "4": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.22934165596961975,
+        "shrunk_val": 0.3646708279848099,
+        "val_pair": "183_253",
+        "test_pair": "469_481"
+      },
+      "5": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.34228816628456116,
+        "shrunk_val": 0.4211440831422806,
+        "val_pair": "866_878",
+        "test_pair": "183_253"
+      }
+    },
+    "full_60_40": {
+      "1": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.25815656781196594,
+        "shrunk_val": 0.37907828390598297,
+        "val_pair": "672_720",
+        "test_pair": "866_878"
+      },
+      "2": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.32767942547798157,
+        "shrunk_val": 0.4138397127389908,
+        "val_pair": "585_599",
+        "test_pair": "672_720"
+      },
+      "3": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.2433638572692871,
+        "shrunk_val": 0.37168192863464355,
+        "val_pair": "469_481",
+        "test_pair": "585_599"
+      },
+      "4": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.2916925549507141,
+        "shrunk_val": 0.39584627747535706,
+        "val_pair": "183_253",
+        "test_pair": "469_481"
+      },
+      "5": {
+        "fixed_0.50": 0.5,
+        "youden_val": 0.35278797149658203,
+        "shrunk_val": 0.426393985748291,
+        "val_pair": "866_878",
+        "test_pair": "183_253"
+      }
+    }
+  }
+}

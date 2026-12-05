@@ -1,0 +1,20 @@
+{
+  "timestamp_utc": "2026-12-05T16:25:13.162401+00:00",
+  "fold_leakage_verified": true,
+  "n_frames": 640,
+  "n_pairs": 5,
+  "manipulation_types": [
+    "Deepfakes",
+    "original"
+  ],
+  "source_sha256": {
+    "independent_pair_evaluation/frame_manifest.csv": "0f7ea4ac2822f017e192e5ca2a8256398f0238c9de5a01f5f1d47b9e01eb06e1",
+    "independent_pair_evaluation/out_of_fold_predictions.csv": "2358c5ebdea297e2c09c55316d3aa9126defa795b7641bdf6b8eddec36f9bfd2",
+    "improved_lopo_evaluation/improved_oof_predictions.csv": "618ff107729fe85c13e0047e5c99e30810f6cfb4f974cbcb8cb6a90448dafddd",
+    "threshold_stability_evaluation/frozen_predictions_with_thresholds.csv": "ecbaf43481c2fc3b677787563a61eb2192d8f7594de8c8c78d22f91ba6e5c5c8",
+    "degradation_aware_evaluation/features/eval_clean_224.npz": "3f372d6394a38e6f7a3e93cb506b64ea1f0591997947812ee2901d611d49cacb",
+    "clean_degradation_balanced_evaluation/folds/mild_70_30/fold_1/checkpoints/model.pt": "7ffa0507a4e11a819b57aea33db5acf53b6c915acf3fba9db6c317aaace879bb",
+    "clean_degradation_balanced_evaluation/folds/full_60_40/fold_1/checkpoints/model.pt": "ec0448c90d337d080cd974ee5ef13c997de9f109abe4e991698da6e83a74a858",
+    "improved_lopo_evaluation/folds/fold_1/checkpoints/improved_ln_fusion.pt": "8f80461ae2405c41973571ec712d6e3a149b7a0dd9dfa43199109def4fed917b"
+  }
+}

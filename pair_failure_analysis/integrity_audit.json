@@ -1,0 +1,95 @@
+{
+  "timestamp_utc": "2026-12-05T15:52:39.960677+00:00",
+  "environment": {
+    "python": "3.14.6",
+    "pandas": "3.0.6",
+    "numpy": "2.5.3"
+  },
+  "source_sha256": {
+    "frame_manifest.csv": "0f7ea4ac2822f017e192e5ca2a8256398f0238c9de5a01f5f1d47b9e01eb06e1",
+    "frozen_predictions_with_thresholds.csv": "ecbaf43481c2fc3b677787563a61eb2192d8f7594de8c8c78d22f91ba6e5c5c8",
+    "best_checkpoint.pt": "1646322d39db43f2cc9dcfb1c88cf7609ec0a794f5dd2bda80e9e31a8c160d47",
+    "eval_clean_224.npz": "3f372d6394a38e6f7a3e93cb506b64ea1f0591997947812ee2901d611d49cacb"
+  },
+  "geometry_correlations_clean_224": {
+    "improved_ln_fusion": {
+      "bbox_w": {
+        "corr_prob_all": 0.24836340727470924,
+        "p_all": 1.8785072905750837e-10,
+        "corr_prob_real": 0.14951677134394709,
+        "corr_prob_fake": 0.41341721786928787
+      },
+      "bbox_h": {
+        "corr_prob_all": 0.28262931969182487,
+        "p_all": 3.2146624776053117e-13,
+        "corr_prob_real": 0.1823938770606575,
+        "corr_prob_fake": 0.43406141019654365
+      },
+      "crop_area": {
+        "corr_prob_all": 0.268915768763366,
+        "p_all": 4.5930650606038035e-12,
+        "corr_prob_real": 0.17630627374132618,
+        "corr_prob_fake": 0.4310239267410272
+      },
+      "face_confidence": {
+        "corr_prob_all": -0.08622565695584228,
+        "p_all": 0.029171956860947233,
+        "corr_prob_real": -0.25656417551729654,
+        "corr_prob_fake": 0.07360072292035005
+      }
+    },
+    "mild_70_30": {
+      "bbox_w": {
+        "corr_prob_all": 0.5828358677042225,
+        "p_all": 1.7000873817647992e-59,
+        "corr_prob_real": 0.5316199410519056,
+        "corr_prob_fake": 0.7444157412412185
+      },
+      "bbox_h": {
+        "corr_prob_all": 0.6164471932235301,
+        "p_all": 3.017981122003016e-68,
+        "corr_prob_real": 0.5855812371767232,
+        "corr_prob_fake": 0.7434453995023335
+      },
+      "crop_area": {
+        "corr_prob_all": 0.6061817880932772,
+        "p_all": 1.8342714745582125e-65,
+        "corr_prob_real": 0.5740873898713827,
+        "corr_prob_fake": 0.7534183938881693
+      },
+      "face_confidence": {
+        "corr_prob_all": 0.04193225825805139,
+        "p_all": 0.28950702521235844,
+        "corr_prob_real": -0.06801891142682794,
+        "corr_prob_fake": 0.15999620418631072
+      }
+    },
+    "full_60_40": {
+      "bbox_w": {
+        "corr_prob_all": 0.5573175230711013,
+        "p_all": 1.6731485691985765e-53,
+        "corr_prob_real": 0.568588007956843,
+        "corr_prob_fake": 0.6533281550439597
+      },
+      "bbox_h": {
+        "corr_prob_all": 0.5626698607043801,
+        "p_all": 1.0221221238298833e-54,
+        "corr_prob_real": 0.5790577017016291,
+        "corr_prob_fake": 0.6380580531685752
+      },
+      "crop_area": {
+        "corr_prob_all": 0.560117917778437,
+        "p_all": 3.900294921737152e-54,
+        "corr_prob_real": 0.579389877282924,
+        "corr_prob_fake": 0.6501101205496775
+      },
+      "face_confidence": {
+        "corr_prob_all": 0.18016575044684519,
+        "p_all": 4.506393056983422e-06,
+        "corr_prob_real": 0.08493467604972646,
+        "corr_prob_fake": 0.29033143952306106
+      }
+    }
+  },
+  "exploratory_note": "Dataset contains only G=5 independent pairs (Deepfakes c23); findings are exploratory, not statistically conclusive."
+}

@@ -1,0 +1,575 @@
+{
+  "timestamp_utc": "2026-12-05T18:01:43.302508+00:00",
+  "fold_leakage_verified": true,
+  "n_source_videos": 20,
+  "n_pairs": 5,
+  "source_video_sha256": {
+    "866": "d4338ae702ba08a4d4ed5f9263537cfff46139808b99ba1da7180525ad689b3d",
+    "878": "e75674299ceb2e7b80bf1725a365204a0c02f36316d56d12a43fbdee35c74ff5",
+    "866_878": "a4dd2a08722585d57bfcf3c7d0f57a5a9a049a1415a6d5192b239ca09f14f306",
+    "878_866": "ece75b833fc8dce3aacd1d0f7d3711cbc3721b9939040fbaad9c61605388f949",
+    "672": "7c35f8eeec5b813a4c5edd108cb964a478a50123a6b2d9e5bee23e48bb957bd7",
+    "720": "ca461ec7d53196c7fc0346e0267a349d28551ace8de1e922a54383af4ef4c36c",
+    "672_720": "740a03efcd21b20e32d942f74948239b68b267c408c4b656bbcff8eea3ba8c02",
+    "720_672": "e22eb74e547f9a1ac0f71a57091af33f6dce7df8715483aef65bbb108e1db0bd",
+    "585": "0bec823c4ffd8e72102ab953a522a224f694b7ab7194d6e8b7c74a8e878a05ab",
+    "599": "c63c031c230aa867167bfcade14570ea282e0cce0c96640351403825cd2eb2cf",
+    "585_599": "b8212596e05bf0f8dd885305b10d61665fec13913de1f031bc13bb4bf84fcfa9",
+    "599_585": "2dbfa48f708d3c40e4cf2a3687d11be6b16e1459d65b8fd7b2283b93c3b68763",
+    "469": "6b00075e6c572dc58cfd8da42329d7f081b048aa3e3ec480c5f8d355e0d20fdd",
+    "481": "69702e5eda053f48ed18a8a7ee3a7cb18df0190965ccc7fc5c9550dc4e5c4251",
+    "469_481": "80d4ed243ba3a66b3239823646d082de217c56aa227eef6da7342de25914f66c",
+    "481_469": "52670799d264cec0dc7904a1369e052b9cd51771ffd7cdc53de0c8868fa402b7",
+    "183": "4d0c3fc078a64cbb25282188720b4f13079fe7cee013f6842bf9f77acd8dd03f",
+    "253": "cc77fa32fae7b16264f942ae6184677d72997d541f423407ab15cff838120df7",
+    "183_253": "801b735096a538468b7741267b8abc99d1b6ef86714f579262348f2181890cd1",
+    "253_183": "b136c9319c12c0add7d00656727848a9dca2df69af5d1314c84dc5c83023c8f9"
+  },
+  "leakage_folds": {
+    "fold_1": {
+      "fold": 1,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "469_481",
+          "585_599"
+        ],
+        "val": [
+          "672_720"
+        ],
+        "test": [
+          "866_878"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ],
+        "val": [
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ],
+        "test": [
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "469",
+          "481",
+          "585",
+          "599"
+        ],
+        "val": [
+          "672",
+          "720"
+        ],
+        "test": [
+          "866",
+          "878"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_2": {
+      "fold": 2,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "469_481",
+          "866_878"
+        ],
+        "val": [
+          "585_599"
+        ],
+        "test": [
+          "672_720"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ],
+        "test": [
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "469",
+          "481",
+          "866",
+          "878"
+        ],
+        "val": [
+          "585",
+          "599"
+        ],
+        "test": [
+          "672",
+          "720"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_3": {
+      "fold": 3,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "183_253",
+          "672_720",
+          "866_878"
+        ],
+        "val": [
+          "469_481"
+        ],
+        "test": [
+          "585_599"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "183",
+          "183_253",
+          "253",
+          "253_183",
+          "672",
+          "672_720",
+          "720",
+          "720_672",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "469",
+          "469_481",
+          "481",
+          "481_469"
+        ],
+        "test": [
+          "585",
+          "585_599",
+          "599",
+          "599_585"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "183",
+          "253",
+          "672",
+          "720",
+          "866",
+          "878"
+        ],
+        "val": [
+          "469",
+          "481"
+        ],
+        "test": [
+          "585",
+          "599"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_4": {
+      "fold": 4,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "585_599",
+          "672_720",
+          "866_878"
+        ],
+        "val": [
+          "183_253"
+        ],
+        "test": [
+          "469_481"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "585",
+          "585_599",
+          "599",
+          "599_585",
+          "672",
+          "672_720",
+          "720",
+          "720_672",
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "val": [
+          "183",
+          "183_253",
+          "253",
+          "253_183"
+        ],
+        "test": [
+          "469",
+          "469_481",
+          "481",
+          "481_469"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "585",
+          "599",
+          "672",
+          "720",
+          "866",
+          "878"
+        ],
+        "val": [
+          "183",
+          "253"
+        ],
+        "test": [
+          "469",
+          "481"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    },
+    "fold_5": {
+      "fold": 5,
+      "is_leak_free": true,
+      "pairs": {
+        "train": [
+          "469_481",
+          "585_599",
+          "672_720"
+        ],
+        "val": [
+          "866_878"
+        ],
+        "test": [
+          "183_253"
+        ]
+      },
+      "source_videos": {
+        "train": [
+          "469",
+          "469_481",
+          "481",
+          "481_469",
+          "585",
+          "585_599",
+          "599",
+          "599_585",
+          "672",
+          "672_720",
+          "720",
+          "720_672"
+        ],
+        "val": [
+          "866",
+          "866_878",
+          "878",
+          "878_866"
+        ],
+        "test": [
+          "183",
+          "183_253",
+          "253",
+          "253_183"
+        ]
+      },
+      "atomic_subjects": {
+        "train": [
+          "469",
+          "481",
+          "585",
+          "599",
+          "672",
+          "720"
+        ],
+        "val": [
+          "866",
+          "878"
+        ],
+        "test": [
+          "183",
+          "253"
+        ]
+      },
+      "sample_counts": {
+        "train": 384,
+        "val": 128,
+        "test": 128
+      },
+      "class_balance": {
+        "train": {
+          "real": 192,
+          "deepfake": 192
+        },
+        "val": {
+          "real": 64,
+          "deepfake": 64
+        },
+        "test": {
+          "real": 64,
+          "deepfake": 64
+        }
+      },
+      "overlap_checks": {
+        "pair_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "source_video_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "atomic_subject_id": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "stem": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        },
+        "image_path": {
+          "train_val_overlap": [],
+          "train_test_overlap": [],
+          "val_test_overlap": []
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "timestamp_utc": "2026-12-05T18:13:59.671184+00:00",
+  "frame_to_video_mean_max_abs_diff": 6.891787052154541e-08,
+  "n_frame_rows": 12800,
+  "n_video_rows": 400,
+  "source_sha256": {
+    "video_level_robustness_evaluation/video_level_predictions.csv": "bacb7bc08012fa890d18423b75699f3eb10fffb02d4b39fd21bec2b2a1bfc30d",
+    "video_level_robustness_evaluation/frame_extraction_and_video_audit.csv": "6907b197edd45622204fd3e4a8a7549600c974a579061dac069e789b42e53424",
+    "video_level_robustness_evaluation/features/video_original.npz": "566d24782ce5cd79da23b32cd1160a7593f76e7291c89fec187433d9c402c6f8",
+    "video_level_robustness_evaluation/features/video_compressed_mp4v.npz": "19f7e427def5ebbd2cf2acaa4d5e3c122eda4473cf69fb6cf89a257de5a82a09",
+    "video_level_robustness_evaluation/features/video_lowres_240p_mp4v.npz": "284cec15665439d70744059c2fc7bbd3eaa2b025ccdaa238935cb5b9841ee13b",
+    "video_level_robustness_evaluation/features/video_combined_severe_video.npz": "e10a6dab0f50f48e3425758319dfb676381a95468aba0dfe300b43483884f77a"
+  }
+}

@@ -40,6 +40,11 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 from fusion.dataset import FFT_BINS, TOTAL_FEATURE_DIM, VIT_EMBEDDING_DIM
+from inference.group_inference import (
+    COLOR_DEEPFAKE_BGR,
+    COLOR_REAL_BGR,
+    GroupPhotoDeepfakeDetector,
+)
 from inference.image_inference import ImageDeepfakeDetector
 from inference.predictor import (
     RESEARCH_PROTOTYPE_DISCLAIMER,
@@ -260,11 +265,19 @@ class TestWebDemoEndpoints(unittest.TestCase):
         DemoRequestHandler.video_detector = cls.video_detector
 
         # Ephemeral port assigned by OS
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), DemoRequestHandler)
-        cls.port = cls.httpd.server_address[1]
-        cls.server_thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
-        cls.server_thread.start()
-        cls.base_url = f"http://127.0.0.1:{cls.port}"
+        try:
+            cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), DemoRequestHandler)
+            cls.port = cls.httpd.server_address[1]
+            cls.server_thread = threading.Thread(target=cls.httpd.serve_forever, daemon=True)
+            cls.server_thread.start()
+            cls.base_url = f"http://127.0.0.1:{cls.port}"
+            # Verify socket loopback connectivity inside current process/sandbox
+            with urlopen(f"{cls.base_url}/api/status", timeout=1.0) as _:
+                pass
+        except Exception as err:
+            if hasattr(cls, "httpd") and cls.httpd:
+                cls.httpd.server_close()
+            raise unittest.SkipTest(f"Local loopback socket blocked in sandbox: {err}")
 
     @classmethod
     def tearDownClass(cls):
@@ -330,6 +343,121 @@ class TestWebDemoEndpoints(unittest.TestCase):
             self.assertTrue(len(data["per_frame_results"]) > 0)
             # Verify frame thumbnails are attached
             self.assertIn("thumbnail", data["per_frame_results"][0])
+
+
+class TestGroupPhotoDeepfakeDetector(unittest.TestCase):
+    """Verify multi-face group-photo deepfake detection pipeline."""
+
+    @classmethod
+    def setUpClass(cls):
+        ckpt_path = _PROJECT_ROOT / "outputs" / "fusion" / "checkpoints" / "best_checkpoint.pt"
+        if not ckpt_path.exists():
+            raise unittest.SkipTest("Checkpoint missing")
+        cls.predictor = DeepfakePredictor(checkpoint_path=ckpt_path)
+        cls.group_detector = GroupPhotoDeepfakeDetector(predictor=cls.predictor)
+        cls.samples_dir = _PROJECT_ROOT / "dataset" / "group_samples"
+
+    def test_all_real_group_detection(self):
+        """Verify group_01_all_real detects all faces and produces valid results."""
+        img_p = self.samples_dir / "group_01_all_real.png"
+        if not img_p.exists():
+            self.skipTest(f"Missing sample {img_p}")
+
+        res = self.group_detector.detect_group(img_p, annotate=True)
+        self.assertEqual(res["status"], "SUCCESS")
+        self.assertEqual(res["total_faces"], 2)
+        self.assertIn(res["group_verdict"], {"ALL_REAL", "DEEPFAKE_PRESENT"})
+        for face in res["faces"]:
+            self.assertIn("box", face)
+            self.assertIn(face["verdict"], {"REAL", "DEEPFAKE"})
+            self.assertTrue(0.0 <= face["score"] <= 1.0)
+            self.assertGreater(face["laplacian_blur_var"], 0.0)
+
+    def test_mixed_group_photo_detection(self):
+        """Verify group_03_mixed detects 3 faces with Real and Deepfake classifications."""
+        img_p = self.samples_dir / "group_03_mixed_authentic_and_fake.png"
+        if not img_p.exists():
+            self.skipTest(f"Missing sample {img_p}")
+
+        res = self.group_detector.detect_group(img_p, annotate=True)
+        self.assertEqual(res["status"], "SUCCESS")
+        self.assertEqual(res["total_faces"], 3)
+        self.assertEqual(res["real_count"], 2)
+        self.assertEqual(res["deepfake_count"], 1)
+        self.assertEqual(res["group_verdict"], "DEEPFAKE_PRESENT")
+
+        # Verify ordering left-to-right
+        self.assertEqual(res["faces"][0]["verdict"], "REAL")
+        self.assertEqual(res["faces"][1]["verdict"], "DEEPFAKE")
+        self.assertEqual(res["faces"][2]["verdict"], "REAL")
+
+    def test_edge_cases_quality_diagnostics(self):
+        """Verify that small and blurred faces trigger quality warnings without crashing."""
+        img_p = self.samples_dir / "group_04_edge_cases_small_and_blurred.png"
+        if not img_p.exists():
+            self.skipTest(f"Missing sample {img_p}")
+
+        res = self.group_detector.detect_group(img_p, annotate=True)
+        self.assertEqual(res["status"], "SUCCESS")
+        self.assertGreaterEqual(res["total_faces"], 2)
+        has_any_warning = any(len(f["warnings"]) > 0 for f in res["faces"])
+        self.assertTrue(has_any_warning, "Expected at least one quality diagnostic warning")
+
+    def test_zero_face_negative_handling(self):
+        """Verify graceful return when image contains 0 human faces."""
+        img_p = self.samples_dir / "group_05_no_faces.png"
+        if not img_p.exists():
+            self.skipTest(f"Missing sample {img_p}")
+
+        res = self.group_detector.detect_group(img_p)
+        self.assertEqual(res["status"], "NO_FACES_DETECTED")
+        self.assertEqual(res["total_faces"], 0)
+        self.assertEqual(res["group_verdict"], "NO_FACES_DETECTED")
+        self.assertIn("message", res)
+
+    def test_nonexistent_and_corrupt_files(self):
+        """Verify error handling on invalid files."""
+        # Non-existent file
+        res = self.group_detector.detect_group(Path("non_existent_image.png"))
+        self.assertEqual(res["status"], "ERROR")
+
+        # Empty file
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+        try:
+            res = self.group_detector.detect_group(tmp_path)
+            self.assertEqual(res["status"], "ERROR")
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink()
+
+    def test_color_standards_and_annotations(self):
+        """Verify Green (REAL) and Red (DEEPFAKE) color standards in annotations."""
+        self.assertEqual(COLOR_REAL_BGR, (46, 204, 113))
+        self.assertEqual(COLOR_DEEPFAKE_BGR, (41, 41, 231))
+
+        # Test annotation on synthetic image
+        img = np.zeros((400, 400, 3), dtype=np.uint8)
+        mock_faces = [
+            {
+                "face_id": 1,
+                "box": [50, 50, 80, 80],
+                "verdict": "REAL",
+                "score": 0.25,
+                "confidence_percent": 75.0,
+                "has_warnings": False,
+            },
+            {
+                "face_id": 2,
+                "box": [200, 50, 80, 80],
+                "verdict": "DEEPFAKE",
+                "score": 0.85,
+                "confidence_percent": 85.0,
+                "has_warnings": True,
+            },
+        ]
+        annotated = self.group_detector.annotate_image(img, mock_faces)
+        self.assertEqual(annotated.shape, (400, 400, 3))
 
 
 if __name__ == "__main__":

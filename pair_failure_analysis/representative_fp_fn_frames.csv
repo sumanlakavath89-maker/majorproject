@@ -1,0 +1,9 @@
+error_group,stem,pair_id,source_video_id,class_label,frame_index,image_path,bbox_w,bbox_h,face_confidence,prob_mild_70_30,prob_full_60_40,prob_improved_ln
+FN_469_481,ff_df_481_469_f0104,469_481,481_469,deepfake,104,independent_pair_evaluation/extracted_faces/469_481/deepfake/ff_df_481_469_f0104.png,161,213,0.930102288722992,0.017732577,0.06967226,0.07559506
+FN_469_481,ff_df_481_469_f0176,469_481,481_469,deepfake,176,independent_pair_evaluation/extracted_faces/469_481/deepfake/ff_df_481_469_f0176.png,154,211,0.9284257292747498,0.01861962,0.06754439,0.07264448
+FN_469_481,ff_df_481_469_f0344,469_481,481_469,deepfake,344,independent_pair_evaluation/extracted_faces/469_481/deepfake/ff_df_481_469_f0344.png,149,205,0.9160694479942322,0.018835796,0.070088275,0.071613766
+FN_469_481,ff_df_481_469_f0236,469_481,481_469,deepfake,236,independent_pair_evaluation/extracted_faces/469_481/deepfake/ff_df_481_469_f0236.png,163,218,0.9306706190109252,0.018992588,0.071556546,0.07113162
+FP_866_878,ff_real_878_f0271,866_878,878,real,271,independent_pair_evaluation/extracted_faces/866_878/real/ff_real_878_f0271.png,274,396,0.938694417476654,0.9661817,0.72017354,0.896716
+FP_866_878,ff_real_878_f0613,866_878,878,real,613,independent_pair_evaluation/extracted_faces/866_878/real/ff_real_878_f0613.png,265,385,0.9356164336204528,0.9661419,0.6499218,0.7643074
+FP_866_878,ff_real_878_f0207,866_878,878,real,207,independent_pair_evaluation/extracted_faces/866_878/real/ff_real_878_f0207.png,273,385,0.9312188625335692,0.9658951,0.6813979,0.85479105
+FP_866_878,ff_real_878_f0100,866_878,878,real,100,independent_pair_evaluation/extracted_faces/866_878/real/ff_real_878_f0100.png,267,364,0.9340182542800904,0.96461797,0.6731194,0.79107684

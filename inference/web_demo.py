@@ -51,6 +51,7 @@ from fourier.fft_analysis import compute_2d_fft, compute_log_magnitude_spectrum
 from inference.image_inference import ImageDeepfakeDetector
 from inference.predictor import RESEARCH_PROTOTYPE_DISCLAIMER, DeepfakePredictor
 from inference.video_inference import VideoDeepfakeDetector
+from inference.group_photo_inference import GroupPhotoDeepfakeDetector
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +86,12 @@ BENCHMARK_SAMPLES = {
         "path": "dataset/source/manipulated_sequences/Deepfakes/c23/videos/866_878.mp4",
         "type": "video",
         "badge": "Manipulated 866_878.mp4",
+    },
+    "group_sample": {
+        "title": "Mixed Group Photo",
+        "path": "dataset/group_samples/group_03_mixed_authentic_and_fake.png",
+        "type": "image",
+        "badge": "Group: 1 Fake, 2 Real",
     },
 }
 
@@ -1530,6 +1537,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
               <span class="sample-pill-fake"></span>
               <span>Deepfake Video (866_878.mp4)</span>
             </button>
+            <button type="button" class="btn-sample" onclick="loadSample('group_sample')">
+              <span class="sample-pill-warn" style="width:8px; height:8px; border-radius:50%; background:#f59e0b; display:inline-block;"></span>
+              <span>Group Photo (Real + Fake)</span>
+            </button>
           </div>
         </div>
 
@@ -1772,6 +1783,25 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         </div>
         <div class="timeline-grid" id="timelineGrid"></div>
       </div>
+
+      <!-- Group-Photo Multi-Face Results (Visible when multi-face group analyzed) -->
+      <div class="video-timeline-card" id="groupFacesCard" style="display: none;">
+        <div class="timeline-title-row">
+          <h4>Multi-Face Group Photo Forensic Analysis</h4>
+          <div class="timeline-stats-pills" id="groupStatsPills">
+            <span class="stat-pill" id="groupStatTotal">Faces: 0</span>
+            <span class="stat-pill" id="groupStatReal" style="color: #16a34a; border-color: #86efac; background: #f0fdf4;">Authentic (Green): 0</span>
+            <span class="stat-pill" id="groupStatFake" style="color: #dc2626; border-color: #fca5a5; background: #fef2f2;">Manipulated (Red): 0</span>
+            <span class="stat-pill" id="groupStatVerdict">Verdict: ALL_REAL</span>
+          </div>
+        </div>
+        <div style="margin: 16px 0; text-align: center;">
+          <img id="groupAnnotatedImg" src="" alt="Annotated Group Photo" style="max-width: 100%; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--border-color); display: none;" />
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Visual Bounding Boxes: Green = REAL Face, Red = DEEPFAKE Face with individual confidence badges</p>
+        </div>
+        <h5 style="margin: 12px 0 8px 0; font-size: 14px; font-weight: 600; color: var(--text-navy);">Detected Facial Subjects:</h5>
+        <div class="timeline-grid" id="groupFacesGrid"></div>
+      </div>
     </div>
   </main>
 
@@ -2002,7 +2032,8 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         'real_image': 'ff_real_866_f0025.png (Real Sample)',
         'deepfake_image': 'ff_df_866_878_f0025.png (Deepfake Sample)',
         'real_video': '866.mp4 (FaceForensics++ Real Video)',
-        'deepfake_video': '866_878.mp4 (FaceForensics++ Deepfake Video)'
+        'deepfake_video': '866_878.mp4 (FaceForensics++ Deepfake Video)',
+        'group_sample': 'group_03_mixed_authentic_and_fake.png (Group: Real + Fake)'
       };
 
       fileInfoStrip.style.display = 'flex';
@@ -2172,6 +2203,53 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         videoTimelineCard.style.display = 'none';
       }
 
+      // Multi-Face Group Photo Breakdown
+      const groupFacesCard = document.getElementById('groupFacesCard');
+      const groupFacesGrid = document.getElementById('groupFacesGrid');
+      const groupAnnotatedImg = document.getElementById('groupAnnotatedImg');
+
+      if (data.group_mode || (data.faces && data.faces.length > 1)) {
+        groupFacesCard.style.display = 'block';
+        videoTimelineCard.style.display = 'none';
+
+        document.getElementById('groupStatTotal').textContent = 'Faces: ' + (data.total_faces || data.faces.length);
+        document.getElementById('groupStatReal').textContent = 'Authentic (Green): ' + (data.real_count || 0);
+        document.getElementById('groupStatFake').textContent = 'Manipulated (Red): ' + (data.deepfake_count || 0);
+        document.getElementById('groupStatVerdict').textContent = 'Verdict: ' + (data.group_verdict || (isFake ? 'DEEPFAKE_PRESENT' : 'ALL_REAL'));
+
+        if (data.annotated_base64) {
+          groupAnnotatedImg.src = 'data:image/jpeg;base64,' + data.annotated_base64;
+          groupAnnotatedImg.style.display = 'inline-block';
+        } else {
+          groupAnnotatedImg.style.display = 'none';
+        }
+
+        groupFacesGrid.innerHTML = '';
+        data.faces.forEach(face => {
+          const card = document.createElement('div');
+          const isFaceFake = face.verdict === 'DEEPFAKE';
+          card.className = 'frame-card ' + (isFaceFake ? 'fake' : 'real');
+
+          const thumbSrc = face.thumbnail_base64 ? ('data:image/jpeg;base64,' + face.thumbnail_base64) : '';
+          const warns = face.warnings && face.warnings.length > 0
+            ? `<div style="font-size: 10px; color: #d97706; margin-top: 4px; font-weight: 600;">⚠️ ${face.warnings.map(w => w.split(':')[0]).join(', ')}</div>`
+            : '';
+
+          card.innerHTML = `
+            ${thumbSrc ? `<img src="${thumbSrc}" class="frame-thumb" alt="Face #${face.face_id}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 6px;">` : ''}
+            <div class="frame-idx" style="font-weight: 700; margin-top: 6px;">Face #${face.face_id}</div>
+            <div class="frame-score">Score: ${face.score.toFixed(3)} (${face.confidence_percent}%)</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Blur Var: ${face.laplacian_blur_var}</div>
+            <div style="font-size: 10px; color: var(--text-subtle);">Box: [${face.box.join(', ')}]</div>
+            ${warns}
+            <span class="frame-badge ${isFaceFake ? 'fake' : 'real'}" style="margin-top: 8px;">${face.verdict}</span>
+          `;
+          groupFacesGrid.appendChild(card);
+        });
+      } else {
+        groupFacesCard.style.display = 'none';
+      }
+
       // Populate Forensic Explainability Card
       const explainCard = document.getElementById('explainabilityCard');
       const explainBadge = document.getElementById('explainVerdictBadge');
@@ -2249,6 +2327,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
     predictor: Optional[DeepfakePredictor] = None
     image_detector: Optional[ImageDeepfakeDetector] = None
     video_detector: Optional[VideoDeepfakeDetector] = None
+    group_detector: Optional[GroupPhotoDeepfakeDetector] = None
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -2278,6 +2357,8 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         if parsed.path == "/api/predict":
             self._handle_predict()
+        elif parsed.path == "/api/predict-group":
+            self._handle_group_predict()
         else:
             self.send_error(404, "Endpoint Not Found")
 
@@ -2387,6 +2468,21 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                     include_thumbnails=True,
                 )
             else:
+                # Check if image contains multiple faces for group detection
+                if self.group_detector is not None:
+                    img_raw = cv2.imread(str(target_file_path))
+                    if img_raw is not None:
+                        detected_faces = self.group_detector.detect_group_faces(img_raw)
+                        if len(detected_faces) > 1:
+                            result = self.group_detector.detect_group_photo(target_file_path)
+                            result["group_mode"] = True
+                            result["prediction"] = "DEEPFAKE" if result.get("deepfake_count", 0) > 0 else "REAL"
+                            result["score"] = result.get("max_deepfake_score", 0.0)
+                            result["media_filename"] = target_file_path.name
+                            result["image_path"] = target_file_path.name
+                            self._send_json(result)
+                            return
+
                 result = self.image_detector.detect_image(target_file_path)
 
             # Generate base64 visual previews for face crop and FFT spectrum
@@ -2408,6 +2504,80 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
         finally:
             # Clean up uploaded temporary files
+            if not is_sample and target_file_path and target_file_path.exists() and "outputs/demo_uploads" in str(target_file_path):
+                try:
+                    target_file_path.unlink()
+                except Exception:
+                    pass
+
+    def _handle_group_predict(self):
+        """Handle group-photo multi-face deepfake detection request."""
+        content_type = self.headers.get("Content-Type", "")
+        content_length = int(self.headers.get("Content-Length", 0))
+
+        if content_length > MAX_IMAGE_SIZE_BYTES:
+            self._send_json({"status": "ERROR", "error": "File size exceeds 25 MB image limit."}, 400)
+            return
+
+        body = self.rfile.read(content_length)
+        upload_dir = Path("outputs/demo_uploads")
+        upload_dir.mkdir(parents=True, exist_ok=True)
+
+        target_file_path: Optional[Path] = None
+        is_sample = False
+
+        if "multipart/form-data" in content_type and "boundary=" in content_type:
+            try:
+                boundary = content_type.split("boundary=")[1].split(";")[0].strip().encode("utf-8")
+                parts = body.split(b"--" + boundary)
+
+                for part in parts:
+                    if b'name="sample_key"' in part:
+                        _, val = part.split(b"\r\n\r\n", 1)
+                        key = val.rstrip(b"\r\n-").decode("utf-8", errors="ignore").strip()
+                        if key in BENCHMARK_SAMPLES:
+                            target_file_path = Path(BENCHMARK_SAMPLES[key]["path"])
+                            is_sample = True
+                            break
+                    elif b'filename="' in part:
+                        header_part, file_bytes = part.split(b"\r\n\r\n", 1)
+                        cd_line = [line for line in header_part.split(b"\r\n") if b"Content-Disposition:" in line][0].decode("utf-8", errors="ignore")
+                        raw_fname = Path(cd_line.split('filename="')[1].split('"')[0]).name
+                        clean_bytes = file_bytes.rstrip(b"\r\n-")
+                        ext = Path(raw_fname).suffix.lower()
+                        if ext not in ALLOWED_IMAGE_EXTS:
+                            self._send_json({"status": "ERROR", "error": f"Unsupported format for group detection: {ext}. Use PNG/JPG/JPEG/WEBP."}, 400)
+                            return
+                        temp_path = upload_dir / f"grp_{os.getpid()}_{raw_fname}"
+                        with open(temp_path, "wb") as out_f:
+                            out_f.write(clean_bytes)
+                        target_file_path = temp_path
+                        break
+            except Exception as err:
+                self._send_json({"status": "ERROR", "error": f"Failed to parse upload: {err}"}, 400)
+                return
+
+        if not target_file_path or not target_file_path.exists():
+            self._send_json({"status": "ERROR", "error": "No valid image file received for group detection."}, 400)
+            return
+
+        try:
+            if self.group_detector is None:
+                self._send_json({"status": "ERROR", "error": "Group detector not initialized."}, 500)
+                return
+
+            result = self.group_detector.detect_group_photo(target_file_path)
+            result["media_filename"] = target_file_path.name
+            if "image_path" in result:
+                result["image_path"] = target_file_path.name
+
+            self._send_json(result)
+
+        except Exception as err:
+            logger.exception(f"Group inference error: {err}")
+            self._send_json({"status": "ERROR", "error": f"Group inference error: {str(err)}"}, 500)
+
+        finally:
             if not is_sample and target_file_path and target_file_path.exists() and "outputs/demo_uploads" in str(target_file_path):
                 try:
                     target_file_path.unlink()
@@ -2495,10 +2665,12 @@ def launch_web_demo(
     )
     image_detector = ImageDeepfakeDetector(predictor=predictor)
     video_detector = VideoDeepfakeDetector(predictor=predictor)
+    group_detector = GroupPhotoDeepfakeDetector(predictor=predictor)
 
     DemoRequestHandler.predictor = predictor
     DemoRequestHandler.image_detector = image_detector
     DemoRequestHandler.video_detector = video_detector
+    DemoRequestHandler.group_detector = group_detector
 
     server_address = (host, port)
     try:

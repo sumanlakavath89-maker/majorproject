@@ -1,0 +1,452 @@
+{
+  "clean_224": {
+    "baseline_fusion_pred_05": {
+      "tn": 219,
+      "fp": 101,
+      "fn": 136,
+      "tp": 184,
+      "matrix": [
+        [
+          219,
+          101
+        ],
+        [
+          136,
+          184
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 223,
+      "fp": 97,
+      "fn": 122,
+      "tp": 198,
+      "matrix": [
+        [
+          223,
+          97
+        ],
+        [
+          122,
+          198
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 236,
+      "fp": 84,
+      "fn": 178,
+      "tp": 142,
+      "matrix": [
+        [
+          236,
+          84
+        ],
+        [
+          178,
+          142
+        ]
+      ]
+    }
+  },
+  "jpeg_q75": {
+    "baseline_fusion_pred_05": {
+      "tn": 225,
+      "fp": 95,
+      "fn": 148,
+      "tp": 172,
+      "matrix": [
+        [
+          225,
+          95
+        ],
+        [
+          148,
+          172
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 205,
+      "fp": 115,
+      "fn": 124,
+      "tp": 196,
+      "matrix": [
+        [
+          205,
+          115
+        ],
+        [
+          124,
+          196
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 241,
+      "fp": 79,
+      "fn": 173,
+      "tp": 147,
+      "matrix": [
+        [
+          241,
+          79
+        ],
+        [
+          173,
+          147
+        ]
+      ]
+    }
+  },
+  "jpeg_q50": {
+    "baseline_fusion_pred_05": {
+      "tn": 218,
+      "fp": 102,
+      "fn": 147,
+      "tp": 173,
+      "matrix": [
+        [
+          218,
+          102
+        ],
+        [
+          147,
+          173
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 200,
+      "fp": 120,
+      "fn": 125,
+      "tp": 195,
+      "matrix": [
+        [
+          200,
+          120
+        ],
+        [
+          125,
+          195
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 234,
+      "fp": 86,
+      "fn": 177,
+      "tp": 143,
+      "matrix": [
+        [
+          234,
+          86
+        ],
+        [
+          177,
+          143
+        ]
+      ]
+    }
+  },
+  "jpeg_q30": {
+    "baseline_fusion_pred_05": {
+      "tn": 201,
+      "fp": 119,
+      "fn": 139,
+      "tp": 181,
+      "matrix": [
+        [
+          201,
+          119
+        ],
+        [
+          139,
+          181
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 174,
+      "fp": 146,
+      "fn": 104,
+      "tp": 216,
+      "matrix": [
+        [
+          174,
+          146
+        ],
+        [
+          104,
+          216
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 227,
+      "fp": 93,
+      "fn": 148,
+      "tp": 172,
+      "matrix": [
+        [
+          227,
+          93
+        ],
+        [
+          148,
+          172
+        ]
+      ]
+    }
+  },
+  "lowres_112": {
+    "baseline_fusion_pred_05": {
+      "tn": 89,
+      "fp": 231,
+      "fn": 32,
+      "tp": 288,
+      "matrix": [
+        [
+          89,
+          231
+        ],
+        [
+          32,
+          288
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 33,
+      "fp": 287,
+      "fn": 24,
+      "tp": 296,
+      "matrix": [
+        [
+          33,
+          287
+        ],
+        [
+          24,
+          296
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 194,
+      "fp": 126,
+      "fn": 121,
+      "tp": 199,
+      "matrix": [
+        [
+          194,
+          126
+        ],
+        [
+          121,
+          199
+        ]
+      ]
+    }
+  },
+  "lowres_56": {
+    "baseline_fusion_pred_05": {
+      "tn": 10,
+      "fp": 310,
+      "fn": 0,
+      "tp": 320,
+      "matrix": [
+        [
+          10,
+          310
+        ],
+        [
+          0,
+          320
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 6,
+      "fp": 314,
+      "fn": 1,
+      "tp": 319,
+      "matrix": [
+        [
+          6,
+          314
+        ],
+        [
+          1,
+          319
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 215,
+      "fp": 105,
+      "fn": 172,
+      "tp": 148,
+      "matrix": [
+        [
+          215,
+          105
+        ],
+        [
+          172,
+          148
+        ]
+      ]
+    }
+  },
+  "blur_r2_0": {
+    "baseline_fusion_pred_05": {
+      "tn": 1,
+      "fp": 319,
+      "fn": 0,
+      "tp": 320,
+      "matrix": [
+        [
+          1,
+          319
+        ],
+        [
+          0,
+          320
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 5,
+      "fp": 315,
+      "fn": 0,
+      "tp": 320,
+      "matrix": [
+        [
+          5,
+          315
+        ],
+        [
+          0,
+          320
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 186,
+      "fp": 134,
+      "fn": 135,
+      "tp": 185,
+      "matrix": [
+        [
+          186,
+          134
+        ],
+        [
+          135,
+          185
+        ]
+      ]
+    }
+  },
+  "noise_s20": {
+    "baseline_fusion_pred_05": {
+      "tn": 320,
+      "fp": 0,
+      "fn": 302,
+      "tp": 18,
+      "matrix": [
+        [
+          320,
+          0
+        ],
+        [
+          302,
+          18
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 1,
+      "fp": 319,
+      "fn": 0,
+      "tp": 320,
+      "matrix": [
+        [
+          1,
+          319
+        ],
+        [
+          0,
+          320
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 177,
+      "fp": 143,
+      "fn": 132,
+      "tp": 188,
+      "matrix": [
+        [
+          177,
+          143
+        ],
+        [
+          132,
+          188
+        ]
+      ]
+    }
+  },
+  "combined_severe": {
+    "baseline_fusion_pred_05": {
+      "tn": 176,
+      "fp": 144,
+      "fn": 160,
+      "tp": 160,
+      "matrix": [
+        [
+          176,
+          144
+        ],
+        [
+          160,
+          160
+        ]
+      ]
+    },
+    "improved_ln_fusion_pred_05": {
+      "tn": 62,
+      "fp": 258,
+      "fn": 41,
+      "tp": 279,
+      "matrix": [
+        [
+          62,
+          258
+        ],
+        [
+          41,
+          279
+        ]
+      ]
+    },
+    "degradation_aware_ln_fusion_pred_05": {
+      "tn": 171,
+      "fp": 149,
+      "fn": 87,
+      "tp": 233,
+      "matrix": [
+        [
+          171,
+          149
+        ],
+        [
+          87,
+          233
+        ]
+      ]
+    }
+  }
+}

@@ -29,7 +29,9 @@ NOTE: Phase 2 does NOT classify images or report accuracy.
 
 import sys
 import argparse
+import json
 from pathlib import Path
+from typing import Dict, Optional
 
 # Add project root to sys.path so modules can be imported reliably
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -565,10 +567,15 @@ def interactive_menu():
         print("  10. Extract Faces from FaceForensics++ Videos (Identity-Safe)")
         print("  --- Phase 4: Multimodal Feature Fusion & Training ---")
         print("  11. Train & Evaluate Multimodal Fusion Classifier (FFT + ViT)")
+        print("  --- Phase 5: Inference & Detection ---")
+        print("  12. Single-Image Deepfake Detection")
+        print("  13. Video Deepfake Detection")
+        print("  14. Group-Photo Multi-Face Detection (All Faces)")
+        print("  15. Launch Web Demo")
         print("  --- ---")
-        print("  12. Exit")
+        print("  16. Exit")
 
-        choice = input("\nEnter your choice (1-12): ").strip()
+        choice = input("\nEnter your choice (1-16): ").strip()
 
         if choice == "1":
             check_dataset_status()
@@ -605,12 +612,16 @@ def interactive_menu():
             if vid_path:
                 run_video_inference(Path(vid_path))
         elif choice == "14":
-            run_web_demo()
+            img_path = input("Enter path to group photo image file: ").strip()
+            if img_path:
+                run_group_photo_inference(Path(img_path))
         elif choice == "15":
+            run_web_demo()
+        elif choice == "16":
             print("\nExiting. Thank you!")
             break
         else:
-            print("\n[!] Invalid choice. Please enter a number between 1 and 15.")
+            print("\n[!] Invalid choice. Please enter a number between 1 and 16.")
 
         input("\nPress Enter to continue...")
 
@@ -730,6 +741,88 @@ def run_video_inference(
     return result
 
 
+def run_group_photo_inference(
+    image_path: Path,
+    threshold: float = 0.50,
+    save_json: Optional[Path] = None,
+    save_annotated: Optional[Path] = None,
+) -> Dict:
+    """
+    Phase 5 extension: multi-face group-photo deepfake detection.
+
+    Detects ALL faces in the image (not just the largest), classifies each
+    independently, overlays colored bounding boxes, and prints a results summary.
+    """
+    from inference.group_photo_inference import GroupPhotoDeepfakeDetector
+    from inference.predictor import DeepfakePredictor
+
+    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+    if not checkpoint_path.exists():
+        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+        print("      Run Phase 4 training first: python main.py --train-fusion")
+        return {"status": "ERROR", "error": "Missing checkpoint"}
+
+    print("\n" + "=" * 76)
+    print("PHASE 5: GROUP-PHOTO MULTI-FACE DEEPFAKE DETECTION")
+    print("=" * 76)
+    print(f"  Target image:     {image_path}")
+    print(f"  Checkpoint:       {checkpoint_path}")
+    print(f"  Threshold:        {threshold:.2f}")
+    print("  Detecting all faces and classifying independently ...\n")
+
+    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
+    detector = GroupPhotoDeepfakeDetector(predictor=predictor)
+
+    result = detector.detect_group_photo(image_path)
+
+    print("-" * 76)
+    print(f"  Status:                {result.get('status', 'UNKNOWN')}")
+    print(f"  Overall Verdict:       {result.get('overall_verdict', 'INDETERMINATE')}")
+    print(f"  Faces Detected:        {result.get('total_faces_detected', 0)}")
+    print(f"  Faces Analyzed:        {result.get('faces_analyzed', 0)}")
+    print(f"  Faces Skipped:         {result.get('faces_skipped', 0)} (too small or low quality)")
+    print(f"  Deepfake Faces:        {result.get('deepfake_count', 0)}")
+    print(f"  Real Faces:            {result.get('real_count', 0)}")
+    print(f"  Max Deepfake Score:    {result.get('max_deepfake_score', 0.0):.4f}")
+
+    per_face = result.get("per_face_results", [])
+    if per_face:
+        print("\n  Per-Face Breakdown:")
+        for f in per_face:
+            verdict = f['prediction']
+            score = f['score']
+            conf = f['face_confidence']
+            bbox = f['bbox']
+            print(f"    Face {f['face_index']}: {verdict:<8}  score={score:.4f}  "
+                  f"detect_conf={conf:.3f}  bbox={bbox}")
+
+    if result.get("message"):
+        print(f"\n  Info: {result['message']}")
+    print("-" * 76)
+    print(f"  Notice: {result.get('disclaimer', '')[:120]}...")
+    print("=" * 76 + "\n")
+
+    # Save annotated image if requested
+    if save_annotated and result.get("annotated_image_b64"):
+        import base64
+        save_annotated = Path(save_annotated)
+        save_annotated.parent.mkdir(parents=True, exist_ok=True)
+        with open(save_annotated, "wb") as f:
+            f.write(base64.b64decode(result["annotated_image_b64"]))
+        print(f"  [OK] Saved annotated image to: {save_annotated}")
+
+    if save_json:
+        save_json = Path(save_json)
+        save_json.parent.mkdir(parents=True, exist_ok=True)
+        # Remove heavy base64 field from JSON for readability
+        result_json = {k: v for k, v in result.items() if k != "annotated_image_b64"}
+        with open(save_json, "w", encoding="utf-8") as f:
+            json.dump(result_json, f, indent=4)
+        print(f"  [OK] Saved results JSON to: {save_json}")
+
+    return result
+
+
 def run_web_demo(port: int = 8080) -> None:
     """
     Phase 5 entry point: start local demonstration web server.
@@ -807,6 +900,14 @@ def main():
     # ── Phase 5 flags ──────────────────────────────────────────────────────
     parser.add_argument("--infer-image", type=str, default=None,
                         help="[Phase 5] Run deepfake detection on a single image file")
+    parser.add_argument("--infer-group", type=str, default=None,
+                        help="[Phase 5] Run multi-face deepfake detection on a group photograph")
+    parser.add_argument("--group-threshold", type=float, default=0.50,
+                        help="[Phase 5] Classification threshold for group photo faces (default: 0.50)")
+    parser.add_argument("--group-output", type=str, default=None,
+                        help="[Phase 5] Path to save annotated group photo with green/red boxes")
+    parser.add_argument("--group-save-json", type=str, default=None,
+                        help="[Phase 5] Optional path to save group photo detection JSON")
     parser.add_argument("--infer-video", type=str, default=None,
                         help="[Phase 5] Run temporal deepfake detection on an MP4 video")
     parser.add_argument("--infer-frames", type=int, default=8,
@@ -884,6 +985,14 @@ def main():
             image_path=Path(args.infer_image),
             threshold=args.infer_threshold,
             save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+        )
+    elif args.infer_group:
+        print_banner()
+        run_group_photo_inference(
+            image_path=Path(args.infer_group),
+            threshold=args.infer_threshold,
+            save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+            save_annotated=Path(args.group_output) if args.group_output else None,
         )
     elif args.infer_video:
         print_banner()
