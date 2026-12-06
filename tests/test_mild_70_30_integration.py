@@ -173,6 +173,102 @@ class TestMild7030Integration(unittest.TestCase):
             self.assertEqual(gpr["status"], "SUCCESS")
             self.assertTrue(gpr.get("group_mode"))
             self.assertGreater(gpr.get("faces_analyzed", 0), 1)
+            self.assertIsInstance(gpr.get("faces"), list)
+            self.assertEqual(len(gpr["faces"]), gpr["faces_analyzed"])
+            self.assertEqual(gpr["total_faces"], gpr["faces_analyzed"])
+            self.assertIsNotNone(gpr.get("annotated_base64"))
+            self.assertIn(gpr.get("group_verdict"), ("DEEPFAKE", "REAL", "DEEPFAKE_PRESENT", "ALL_REAL"))
+            for face in gpr["faces"]:
+                self.assertIn("face_id", face)
+                self.assertIn("verdict", face)
+                self.assertIsInstance(face.get("box"), list)
+                self.assertIsInstance(face.get("warnings"), list)
+        finally:
+            os.chdir(prev_cwd)
+
+    def test_group_web_endpoints_both_modes_and_no_faces(self):
+        """Regression test for /api/predict and /api/predict-group in legacy & mild_70_30 modes."""
+        if not self.group_dir.exists() or not self.legacy_ckpt.exists():
+            self.skipTest("Group samples or legacy checkpoint missing")
+        import io, os
+        prev_cwd = os.getcwd()
+        os.chdir(_PROJECT_ROOT)
+        try:
+            class _InProcessHandler(DemoRequestHandler):
+                def __init__(self, method: str, path: str, body: bytes = b"", content_type: str = "application/json"):
+                    self.path = path
+                    self.command = method
+                    self.headers = {"Content-Length": str(len(body)), "Content-Type": content_type}
+                    self.rfile = io.BytesIO(body)
+                    self.wfile = io.BytesIO()
+                    self.request_version = "HTTP/1.1"
+                    self._headers_buffer = []
+                def send_response(self, code, message=None): self._status = code
+                def send_header(self, keyword, value): pass
+                def end_headers(self): pass
+
+            def _build_multipart(file_path: Path):
+                boundary = "----TestBoundary7030"
+                raw = file_path.read_bytes()
+                body = (
+                    f"--{boundary}\r\n"
+                    f'Content-Disposition: form-data; name="file"; filename="{file_path.name}"\r\n'
+                    f"Content-Type: image/png\r\n\r\n"
+                ).encode("utf-8") + raw + f"\r\n--{boundary}--\r\n".encode("utf-8")
+                return body, f"multipart/form-data; boundary={boundary}"
+
+            # Edge cases for _format_group_result (missing arrays, zero faces, error)
+            no_face_fmt = DemoRequestHandler._format_group_result(
+                {"status": "NO_FACE_DETECTED", "per_face_results": None}, Path("empty.png")
+            )
+            self.assertEqual(no_face_fmt["faces"], [])
+            self.assertEqual(no_face_fmt["total_faces"], 0)
+            self.assertEqual(no_face_fmt["prediction"], "INDETERMINATE")
+
+            err_fmt = DemoRequestHandler._format_group_result(
+                {"status": "ERROR", "error": "boom"}, Path("bad.png")
+            )
+            self.assertEqual(err_fmt["faces"], [])
+            self.assertEqual(err_fmt["total_faces"], 0)
+            self.assertEqual(err_fmt["prediction"], "INDETERMINATE")
+
+            modes_to_test = [("legacy", {"checkpoint_path": self.legacy_ckpt})]
+            if (self.mild_dir / "fold_1" / "checkpoints" / "model.pt").exists():
+                modes_to_test.append(("mild_70_30", {"ensemble_dir": self.mild_dir}))
+
+            no_face_img = self.group_dir / "group_05_no_faces.png"
+            for mode, kwargs in modes_to_test:
+                pred = DeepfakePredictor(model_mode=mode, **kwargs)
+                DemoRequestHandler.predictor = pred
+                DemoRequestHandler.image_detector = ImageDeepfakeDetector(predictor=pred)
+                DemoRequestHandler.video_detector = VideoDeepfakeDetector(predictor=pred)
+                DemoRequestHandler.group_detector = GroupPhotoDeepfakeDetector(predictor=pred)
+
+                # 1. Group sample via /api/predict
+                grp_body = json.dumps({"sample_key": "group_sample"}).encode("utf-8")
+                h_grp = _InProcessHandler("POST", "/api/predict", grp_body)
+                h_grp.do_POST()
+                gpr = json.loads(h_grp.wfile.getvalue().decode("utf-8"))
+                self.assertEqual(gpr["status"], "SUCCESS")
+                self.assertTrue(gpr["group_mode"])
+                self.assertIsInstance(gpr["faces"], list)
+                self.assertGreater(len(gpr["faces"]), 1)
+                self.assertEqual(gpr["total_faces"], len(gpr["faces"]))
+
+                # 2. Zero-face image via /api/predict and /api/predict-group
+                mp_body, mp_ct = _build_multipart(no_face_img)
+                h_nf1 = _InProcessHandler("POST", "/api/predict", mp_body, mp_ct)
+                h_nf1.do_POST()
+                nf1 = json.loads(h_nf1.wfile.getvalue().decode("utf-8"))
+                self.assertEqual(nf1["status"], "NO_FACE_DETECTED")
+                self.assertEqual(nf1["prediction"], "INDETERMINATE")
+
+                h_nf2 = _InProcessHandler("POST", "/api/predict-group", mp_body, mp_ct)
+                h_nf2.do_POST()
+                nf2 = json.loads(h_nf2.wfile.getvalue().decode("utf-8"))
+                self.assertEqual(nf2["status"], "NO_FACE_DETECTED")
+                self.assertEqual(nf2["faces"], [])
+                self.assertEqual(nf2["total_faces"], 0)
         finally:
             os.chdir(prev_cwd)
 

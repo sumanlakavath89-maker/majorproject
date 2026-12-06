@@ -2130,12 +2130,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       const videoTimelineCard = document.getElementById('videoTimelineCard');
       const timelineGrid = document.getElementById('timelineGrid');
 
+      const groupFacesCard = document.getElementById('groupFacesCard');
+      const groupFacesGrid = document.getElementById('groupFacesGrid');
+      const groupAnnotatedImg = document.getElementById('groupAnnotatedImg');
+
       if (data.status === 'ERROR') {
         banner.className = 'verdict-hero-card warn';
         headline.textContent = 'ANALYSIS ERROR';
         subtext.textContent = data.error || 'Failed to process media file.';
         scoreNum.textContent = 'N/A';
         meterPointer.style.left = '0%';
+        videoTimelineCard.style.display = 'none';
+        if (groupFacesCard) groupFacesCard.style.display = 'none';
         const explainCard = document.getElementById('explainabilityCard');
         if (explainCard) explainCard.style.display = 'none';
         alert('Error: ' + (data.error || 'Failed to process media.'));
@@ -2149,6 +2155,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         scoreNum.textContent = 'N/A';
         meterPointer.style.left = '0%';
         videoTimelineCard.style.display = 'none';
+        if (groupFacesCard) groupFacesCard.style.display = 'none';
         const explainCard = document.getElementById('explainabilityCard');
         if (explainCard) explainCard.style.display = 'none';
         return;
@@ -2207,48 +2214,67 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       }
 
       // Multi-Face Group Photo Breakdown
-      const groupFacesCard = document.getElementById('groupFacesCard');
-      const groupFacesGrid = document.getElementById('groupFacesGrid');
-      const groupAnnotatedImg = document.getElementById('groupAnnotatedImg');
+      const rawFaces = Array.isArray(data.faces)
+        ? data.faces
+        : (Array.isArray(data.per_face_results) ? data.per_face_results : []);
 
-      if (data.group_mode || (data.faces && data.faces.length > 1)) {
+      if (data.group_mode || rawFaces.length > 1) {
         groupFacesCard.style.display = 'block';
         videoTimelineCard.style.display = 'none';
 
-        document.getElementById('groupStatTotal').textContent = 'Faces: ' + (data.total_faces || data.faces.length);
+        const totalFaces = data.total_faces ?? data.faces_analyzed ?? rawFaces.length;
+        const groupVerdict = data.group_verdict || data.overall_verdict || (isFake ? 'DEEPFAKE_PRESENT' : 'ALL_REAL');
+        const annotatedB64 = data.annotated_base64 || data.annotated_image_b64;
+
+        document.getElementById('groupStatTotal').textContent = 'Faces: ' + totalFaces;
         document.getElementById('groupStatReal').textContent = 'Authentic (Green): ' + (data.real_count || 0);
         document.getElementById('groupStatFake').textContent = 'Manipulated (Red): ' + (data.deepfake_count || 0);
-        document.getElementById('groupStatVerdict').textContent = 'Verdict: ' + (data.group_verdict || (isFake ? 'DEEPFAKE_PRESENT' : 'ALL_REAL'));
+        document.getElementById('groupStatVerdict').textContent = 'Verdict: ' + groupVerdict;
 
-        if (data.annotated_base64) {
-          groupAnnotatedImg.src = 'data:image/jpeg;base64,' + data.annotated_base64;
+        if (annotatedB64) {
+          groupAnnotatedImg.src = 'data:image/jpeg;base64,' + annotatedB64;
           groupAnnotatedImg.style.display = 'inline-block';
         } else {
           groupAnnotatedImg.style.display = 'none';
         }
 
         groupFacesGrid.innerHTML = '';
-        data.faces.forEach(face => {
-          const card = document.createElement('div');
-          const isFaceFake = face.verdict === 'DEEPFAKE';
-          card.className = 'frame-card ' + (isFaceFake ? 'fake' : 'real');
+        if (rawFaces.length === 0) {
+          groupFacesGrid.innerHTML = '<div style="font-size: 13px; color: var(--text-muted);">No analyzable faces returned.</div>';
+        } else {
+          rawFaces.forEach((face, idx) => {
+            const card = document.createElement('div');
+            const faceVerdict = face.verdict || face.prediction || 'INDETERMINATE';
+            const isFaceFake = faceVerdict === 'DEEPFAKE';
+            card.className = 'frame-card ' + (isFaceFake ? 'fake' : 'real');
 
-          const thumbSrc = face.thumbnail_base64 ? ('data:image/jpeg;base64,' + face.thumbnail_base64) : '';
-          const warns = face.warnings && face.warnings.length > 0
-            ? `<div style="font-size: 10px; color: #d97706; margin-top: 4px; font-weight: 600;">⚠️ ${face.warnings.map(w => w.split(':')[0]).join(', ')}</div>`
-            : '';
+            const faceId = face.face_id ?? (face.face_index !== undefined ? face.face_index + 1 : idx + 1);
+            const faceScore = typeof face.score === 'number' ? face.score : 0;
+            const confPct = face.confidence_percent ?? (faceScore * 100).toFixed(1);
+            const faceBox = Array.isArray(face.box) ? face.box : (Array.isArray(face.bbox) ? face.bbox : []);
+            const boxText = faceBox.length > 0 ? '[' + faceBox.join(', ') + ']' : 'N/A';
+            const blurLabel = (face.laplacian_blur_var !== undefined && face.laplacian_blur_var !== null)
+              ? 'Blur Var: ' + face.laplacian_blur_var
+              : (face.face_confidence !== undefined ? 'Face Conf: ' + (face.face_confidence * 100).toFixed(1) + '%' : '');
 
-          card.innerHTML = `
-            ${thumbSrc ? `<img src="${thumbSrc}" class="frame-thumb" alt="Face #${face.face_id}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 6px;">` : ''}
-            <div class="frame-idx" style="font-weight: 700; margin-top: 6px;">Face #${face.face_id}</div>
-            <div class="frame-score">Score: ${face.score.toFixed(3)} (${face.confidence_percent}%)</div>
-            <div style="font-size: 11px; color: var(--text-muted);">Blur Var: ${face.laplacian_blur_var}</div>
-            <div style="font-size: 10px; color: var(--text-subtle);">Box: [${face.box.join(', ')}]</div>
-            ${warns}
-            <span class="frame-badge ${isFaceFake ? 'fake' : 'real'}" style="margin-top: 8px;">${face.verdict}</span>
-          `;
-          groupFacesGrid.appendChild(card);
-        });
+            const thumbSrc = face.thumbnail_base64 ? ('data:image/jpeg;base64,' + face.thumbnail_base64) : '';
+            const faceWarnings = Array.isArray(face.warnings) ? face.warnings : [];
+            const warns = faceWarnings.length > 0
+              ? `<div style="font-size: 10px; color: #d97706; margin-top: 4px; font-weight: 600;">⚠️ ${faceWarnings.map(w => String(w).split(':')[0]).join(', ')}</div>`
+              : '';
+
+            card.innerHTML = `
+              ${thumbSrc ? `<img src="${thumbSrc}" class="frame-thumb" alt="Face #${faceId}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 6px;">` : ''}
+              <div class="frame-idx" style="font-weight: 700; margin-top: 6px;">Face #${faceId}</div>
+              <div class="frame-score">Score: ${faceScore.toFixed(3)} (${confPct}%)</div>
+              ${blurLabel ? `<div style="font-size: 11px; color: var(--text-muted);">${blurLabel}</div>` : ''}
+              <div style="font-size: 10px; color: var(--text-subtle);">Box: ${boxText}</div>
+              ${warns}
+              <span class="frame-badge ${isFaceFake ? 'fake' : 'real'}" style="margin-top: 8px;">${faceVerdict}</span>
+            `;
+            groupFacesGrid.appendChild(card);
+          });
+        }
       } else {
         groupFacesCard.style.display = 'none';
       }
@@ -2502,11 +2528,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                         detected_faces = detect_fn(img_raw)
                         if len(detected_faces) > 1:
                             result = self.group_detector.detect_group_photo(target_file_path)
-                            result["group_mode"] = True
-                            result["prediction"] = "DEEPFAKE" if result.get("deepfake_count", 0) > 0 else "REAL"
-                            result["score"] = result.get("max_deepfake_score", 0.0)
-                            result["media_filename"] = target_file_path.name
-                            result["image_path"] = target_file_path.name
+                            result = self._format_group_result(result, target_file_path)
                             self._send_json(result)
                             return
 
@@ -2594,9 +2616,7 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                 return
 
             result = self.group_detector.detect_group_photo(target_file_path)
-            result["media_filename"] = target_file_path.name
-            if "image_path" in result:
-                result["image_path"] = target_file_path.name
+            result = self._format_group_result(result, target_file_path)
 
             self._send_json(result)
 
@@ -2610,6 +2630,61 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                     target_file_path.unlink()
                 except Exception:
                     pass
+
+    @staticmethod
+    def _format_group_result(result: Dict[str, Any], target_file_path: Path) -> Dict[str, Any]:
+        """Normalize group-photo detection output for consistent API and frontend handling."""
+        formatted = dict(result or {})
+        raw_faces = formatted.get("per_face_results")
+        if not isinstance(raw_faces, list):
+            raw_faces = formatted.get("faces") if isinstance(formatted.get("faces"), list) else []
+
+        formatted["per_face_results"] = raw_faces
+        formatted["group_mode"] = True
+        formatted["media_filename"] = target_file_path.name
+        formatted["image_path"] = target_file_path.name
+
+        normalized_faces = []
+        for idx, face in enumerate(raw_faces):
+            score_val = float(face.get("score", 0.0))
+            verdict_val = face.get("verdict") or face.get("prediction") or "INDETERMINATE"
+            box_val = face.get("box") if isinstance(face.get("box"), list) else face.get("bbox", [])
+            face_entry = dict(face)
+            face_entry.setdefault("face_id", face.get("face_index", idx) + 1)
+            face_entry.setdefault("verdict", verdict_val)
+            face_entry.setdefault("prediction", verdict_val)
+            face_entry.setdefault("box", box_val if isinstance(box_val, list) else [])
+            face_entry.setdefault("confidence_percent", round(score_val * 100.0, 1))
+            face_entry.setdefault("warnings", face.get("warnings") if isinstance(face.get("warnings"), list) else [])
+            normalized_faces.append(face_entry)
+
+        formatted["faces"] = normalized_faces
+        formatted["total_faces"] = formatted.get(
+            "total_faces",
+            formatted.get("faces_analyzed", len(normalized_faces)),
+        )
+        formatted["deepfake_count"] = int(formatted.get("deepfake_count", 0))
+        formatted["real_count"] = int(formatted.get("real_count", 0))
+        formatted["annotated_base64"] = formatted.get(
+            "annotated_base64",
+            formatted.get("annotated_image_b64"),
+        )
+        formatted["group_verdict"] = formatted.get(
+            "group_verdict",
+            formatted.get("overall_verdict", "INDETERMINATE"),
+        )
+
+        status = formatted.get("status")
+        if status in ("NO_FACE_DETECTED", "NO_FACES_DETECTED", "ERROR"):
+            if status == "NO_FACES_DETECTED":
+                formatted["status"] = "NO_FACE_DETECTED"
+            formatted["prediction"] = "INDETERMINATE"
+            formatted["score"] = 0.0
+        else:
+            formatted["prediction"] = "DEEPFAKE" if formatted["deepfake_count"] > 0 else "REAL"
+            formatted["score"] = float(formatted.get("max_deepfake_score", 0.0))
+
+        return formatted
 
     def _generate_previews(self, file_path: Path, is_video: bool) -> Dict[str, Optional[str]]:
         """Generate base64 thumbnails for face crop and 2D-FFT log-magnitude spectrum."""
