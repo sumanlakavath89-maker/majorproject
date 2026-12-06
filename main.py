@@ -630,32 +630,49 @@ def interactive_menu():
 # PHASE 5 — End-to-End Image & Video Inference
 # =============================================================================
 
+def _create_phase5_predictor(model_mode: str = "legacy", threshold: float = 0.50):
+    """Build DeepfakePredictor for 'legacy' (default) or experimental 'mild_70_30' mode."""
+    from inference.predictor import DeepfakePredictor
+
+    if model_mode == "legacy":
+        checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+        if not checkpoint_path.exists():
+            print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+            print("      Run Phase 4 training first: python main.py --train-fusion")
+            return None, checkpoint_path
+        return DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold, model_mode="legacy"), checkpoint_path
+
+    ensemble_dir = PROJECT_ROOT / "clean_degradation_balanced_evaluation" / "folds" / "mild_70_30"
+    if not (ensemble_dir / "fold_1" / "checkpoints" / "model.pt").exists():
+        print(f"\n  [!] mild_70_30 ensemble checkpoints not found at: {ensemble_dir}")
+        return None, ensemble_dir
+    return DeepfakePredictor(checkpoint_path=None, threshold=threshold, model_mode="mild_70_30", ensemble_dir=ensemble_dir), ensemble_dir
+
+
 def run_image_inference(
     image_path: Path,
     threshold: float = 0.50,
     save_json: Optional[Path] = None,
+    model_mode: str = "legacy",
 ) -> Dict:
     """
     Phase 5 entry point: execute single-image deepfake detection.
     """
     from inference.image_inference import ImageDeepfakeDetector
-    from inference.predictor import DeepfakePredictor
 
-    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
-    if not checkpoint_path.exists():
-        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
-        print("      Run Phase 4 training first: python main.py --train-fusion")
+    predictor, checkpoint_path = _create_phase5_predictor(model_mode=model_mode, threshold=threshold)
+    if predictor is None:
         return {"status": "ERROR", "error": "Missing checkpoint"}
 
     print("\n" + "=" * 76)
     print("PHASE 5: SINGLE-IMAGE DEEPFAKE INFERENCE")
     print("=" * 76)
     print(f"  Target image:     {image_path}")
+    print(f"  Model mode:       {model_mode}")
     print(f"  Checkpoint:       {checkpoint_path}")
     print(f"  Threshold:        {threshold:.2f}")
     print("  Processing ...\n")
 
-    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
     detector = ImageDeepfakeDetector(predictor=predictor)
 
     result = detector.detect_image(image_path)
@@ -686,28 +703,26 @@ def run_video_inference(
     num_frames: int = 8,
     threshold: float = 0.50,
     save_json: Optional[Path] = None,
+    model_mode: str = "legacy",
 ) -> Dict:
     """
     Phase 5 entry point: execute temporal video deepfake detection.
     """
-    from inference.predictor import DeepfakePredictor
     from inference.video_inference import VideoDeepfakeDetector
 
-    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
-    if not checkpoint_path.exists():
-        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
-        print("      Run Phase 4 training first: python main.py --train-fusion")
+    predictor, _ = _create_phase5_predictor(model_mode=model_mode, threshold=threshold)
+    if predictor is None:
         return {"status": "ERROR", "error": "Missing checkpoint"}
 
     print("\n" + "=" * 76)
     print("PHASE 5: TEMPORAL VIDEO DEEPFAKE INFERENCE")
     print("=" * 76)
     print(f"  Target video:     {video_path}")
+    print(f"  Model mode:       {model_mode}")
     print(f"  Sampled frames:   {num_frames}")
     print(f"  Threshold:        {threshold:.2f}")
     print("  Processing frames ...\n")
 
-    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
     detector = VideoDeepfakeDetector(predictor=predictor, num_frames=num_frames, threshold=threshold)
 
     result = detector.detect_video(video_path)
@@ -746,6 +761,7 @@ def run_group_photo_inference(
     threshold: float = 0.50,
     save_json: Optional[Path] = None,
     save_annotated: Optional[Path] = None,
+    model_mode: str = "legacy",
 ) -> Dict:
     """
     Phase 5 extension: multi-face group-photo deepfake detection.
@@ -754,23 +770,20 @@ def run_group_photo_inference(
     independently, overlays colored bounding boxes, and prints a results summary.
     """
     from inference.group_photo_inference import GroupPhotoDeepfakeDetector
-    from inference.predictor import DeepfakePredictor
 
-    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
-    if not checkpoint_path.exists():
-        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
-        print("      Run Phase 4 training first: python main.py --train-fusion")
+    predictor, checkpoint_path = _create_phase5_predictor(model_mode=model_mode, threshold=threshold)
+    if predictor is None:
         return {"status": "ERROR", "error": "Missing checkpoint"}
 
     print("\n" + "=" * 76)
     print("PHASE 5: GROUP-PHOTO MULTI-FACE DEEPFAKE DETECTION")
     print("=" * 76)
     print(f"  Target image:     {image_path}")
+    print(f"  Model mode:       {model_mode}")
     print(f"  Checkpoint:       {checkpoint_path}")
     print(f"  Threshold:        {threshold:.2f}")
     print("  Detecting all faces and classifying independently ...\n")
 
-    predictor = DeepfakePredictor(checkpoint_path=checkpoint_path, threshold=threshold)
     detector = GroupPhotoDeepfakeDetector(predictor=predictor)
 
     result = detector.detect_group_photo(image_path)
@@ -823,19 +836,22 @@ def run_group_photo_inference(
     return result
 
 
-def run_web_demo(port: int = 8080) -> None:
+def run_web_demo(port: int = 8080, model_mode: str = "legacy") -> None:
     """
     Phase 5 entry point: start local demonstration web server.
     """
     from inference.web_demo import launch_web_demo
 
-    checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
-    if not checkpoint_path.exists():
-        print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
-        print("      Run Phase 4 training first: python main.py --train-fusion")
-        return
-
-    launch_web_demo(checkpoint_path=checkpoint_path, port=port)
+    if model_mode == "legacy":
+        checkpoint_path = FUSION_DIR / "checkpoints" / "best_checkpoint.pt"
+        if not checkpoint_path.exists():
+            print(f"\n  [!] Checkpoint not found at: {checkpoint_path}")
+            print("      Run Phase 4 training first: python main.py --train-fusion")
+            return
+        launch_web_demo(checkpoint_path=checkpoint_path, port=port, model_mode="legacy")
+    else:
+        ensemble_dir = PROJECT_ROOT / "clean_degradation_balanced_evaluation" / "folds" / "mild_70_30"
+        launch_web_demo(checkpoint_path=None, port=port, model_mode="mild_70_30", ensemble_dir=ensemble_dir)
 
 
 
@@ -920,6 +936,8 @@ def main():
                         help="[Phase 5] Launch interactive local web demonstration UI")
     parser.add_argument("--demo-port", type=int, default=8080,
                         help="[Phase 5] Port for local web demo server (default: 8080)")
+    parser.add_argument("--model-mode", type=str, default="legacy", choices=["legacy", "mild_70_30"],
+                        help="[Phase 5] Inference model mode: 'legacy' (default) or experimental 'mild_70_30'")
 
     args = parser.parse_args()
 
@@ -985,6 +1003,7 @@ def main():
             image_path=Path(args.infer_image),
             threshold=args.infer_threshold,
             save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+            model_mode=args.model_mode,
         )
     elif args.infer_group:
         print_banner()
@@ -993,6 +1012,7 @@ def main():
             threshold=args.infer_threshold,
             save_json=Path(args.infer_save_json) if args.infer_save_json else None,
             save_annotated=Path(args.group_output) if args.group_output else None,
+            model_mode=args.model_mode,
         )
     elif args.infer_video:
         print_banner()
@@ -1001,10 +1021,11 @@ def main():
             num_frames=args.infer_frames,
             threshold=args.infer_threshold,
             save_json=Path(args.infer_save_json) if args.infer_save_json else None,
+            model_mode=args.model_mode,
         )
     elif args.demo:
         print_banner()
-        run_web_demo(port=args.demo_port)
+        run_web_demo(port=args.demo_port, model_mode=args.model_mode)
     # ── Default: interactive menu ──────────────────────────────────────────
     else:
         if sys.stdin.isatty():

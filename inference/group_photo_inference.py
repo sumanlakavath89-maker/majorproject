@@ -78,6 +78,10 @@ class GroupPhotoDeepfakeDetector:
             self.models_dir / "face_detection_yunet.onnx"
         )
 
+    def detect_group_faces(self, img_bgr: np.ndarray) -> List[Dict]:
+        """Backward-compatible alias for _detect_all_faces()."""
+        return self._detect_all_faces(img_bgr)
+
     def _detect_all_faces(
         self,
         img_bgr: np.ndarray,

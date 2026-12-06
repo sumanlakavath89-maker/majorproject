@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import pickle
 from pathlib import Path
-from typing import Dict, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
 import torch
+import torch.nn as nn
 from PIL import Image
 from sklearn.preprocessing import StandardScaler
 
@@ -39,6 +40,63 @@ RESEARCH_PROTOTYPE_DISCLAIMER: str = (
     "uncalibrated sigmoid activation and is NOT a calibrated Bayesian probability. "
     "Predictions should be interpreted as diagnostic indicators, not forensic certainty."
 )
+
+EXPERIMENTAL_MILD_DISCLAIMER: str = (
+    "EXPERIMENTAL PROVISIONAL MODEL NOTICE: mild_70_30 (5-Fold LOPO Ensemble) is an "
+    "uncalibrated research-prototype ensemble evaluated on 5 FaceForensics++ c23 pairs "
+    "(Deepfakes only). It is NOT production-ready or calibrated; heavy blur/low-res "
+    "inputs may elevate false positives."
+)
+
+
+class BalancedLayerNormFusionMLP(nn.Module):
+    """LayerNorm-MLP (128 -> 32 -> 1) matching clean_degradation_balanced_evaluation."""
+
+    def __init__(
+        self,
+        in_features: int = 926,
+        hidden_dims: Tuple[int, int] = (128, 32),
+        dropout: float = 0.5,
+    ) -> None:
+        super().__init__()
+        self.in_features = in_features
+        self.hidden_dims = hidden_dims
+        h1, h2 = hidden_dims
+        self.net = nn.Sequential(
+            nn.Linear(in_features, h1),
+            nn.LayerNorm(h1),
+            nn.GELU(),
+            nn.Dropout(p=dropout),
+            nn.Linear(h1, h2),
+            nn.LayerNorm(h2),
+            nn.GELU(),
+            nn.Dropout(p=max(0.2, dropout * 0.7)),
+            nn.Linear(h2, 1),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if x.dim() == 1:
+            x = x.unsqueeze(0)
+        return self.net(x)
+
+
+def normalize_sample_modalities(X: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """
+    Exact per-sample modality normalization from run_improved_lopo.py:
+      - FFT (158-d): zero-mean, unit-std per image (+1e-6)
+      - ViT (768-d): unit L2 norm per image (+1e-6)
+    """
+    X_fft = X[:, :FFT_BINS].copy()
+    X_vit = X[:, FFT_BINS:].copy()
+
+    fft_mean = X_fft.mean(axis=1, keepdims=True)
+    fft_std = X_fft.std(axis=1, keepdims=True) + 1e-6
+    X_fft_norm = (X_fft - fft_mean) / fft_std
+
+    vit_l2 = np.linalg.norm(X_vit, axis=1, keepdims=True) + 1e-6
+    X_vit_norm = X_vit / vit_l2
+
+    return X_fft_norm.astype(np.float32), X_vit_norm.astype(np.float32)
 
 
 class DeepfakePredictor:
@@ -59,24 +117,99 @@ class DeepfakePredictor:
 
     def __init__(
         self,
-        checkpoint_path: Union[Path, str],
+        checkpoint_path: Optional[Union[Path, str]] = None,
         scaler_path: Optional[Union[Path, str]] = None,
         device: str = "cpu",
         threshold: float = 0.50,
+        model_mode: str = "legacy",
+        ensemble_dir: Optional[Union[Path, str]] = None,
     ) -> None:
-        self.checkpoint_path = Path(checkpoint_path)
+        if model_mode not in {"legacy", "mild_70_30"}:
+            raise ValueError(f"Unsupported model_mode '{model_mode}'. Expected 'legacy' or 'mild_70_30'.")
+
+        self.model_mode = model_mode
         self.device = device
         self.threshold = threshold
+        self.ensemble_models: List[Tuple[BalancedLayerNormFusionMLP, StandardScaler, StandardScaler]] = []
 
-        # 1. Load and verify model checkpoint
-        self.model, self.checkpoint_meta = self._load_and_verify_checkpoint(self.checkpoint_path)
-
-        # 2. Load training-only StandardScaler
-        self.scaler_path = Path(scaler_path) if scaler_path else self._find_default_scaler()
-        self.scaler = self._load_scaler(self.scaler_path)
+        if self.model_mode == "legacy":
+            if checkpoint_path is None:
+                checkpoint_path = Path(__file__).resolve().parent.parent / "outputs" / "fusion" / "checkpoints" / "best_checkpoint.pt"
+            self.checkpoint_path = Path(checkpoint_path)
+            self.model, self.checkpoint_meta = self._load_and_verify_checkpoint(self.checkpoint_path)
+            self.scaler_path = Path(scaler_path) if scaler_path else self._find_default_scaler()
+            self.scaler = self._load_scaler(self.scaler_path)
+        else:
+            self.scaler_path = None
+            self.scaler = None
+            if checkpoint_path is not None:
+                self.checkpoint_path = Path(checkpoint_path)
+                sc_p = Path(scaler_path) if scaler_path else (self.checkpoint_path.parent / "scalers.pkl")
+                model, meta, sc_fft, sc_vit = self._load_mild_fold(self.checkpoint_path, sc_p)
+                self.ensemble_models.append((model, sc_fft, sc_vit))
+                self.model = model
+                self.checkpoint_meta = {**meta, "model_mode": "mild_70_30", "n_ensemble_folds": 1}
+            else:
+                base_dir = (
+                    Path(ensemble_dir)
+                    if ensemble_dir
+                    else Path(__file__).resolve().parent.parent
+                    / "clean_degradation_balanced_evaluation"
+                    / "folds"
+                    / "mild_70_30"
+                )
+                self.checkpoint_path = base_dir
+                for fold in range(1, 6):
+                    ck_p = base_dir / f"fold_{fold}" / "checkpoints" / "model.pt"
+                    sc_p = base_dir / f"fold_{fold}" / "checkpoints" / "scalers.pkl"
+                    model, _, sc_fft, sc_vit = self._load_mild_fold(ck_p, sc_p)
+                    self.ensemble_models.append((model, sc_fft, sc_vit))
+                self.model = self.ensemble_models[0][0]
+                self.checkpoint_meta = {
+                    "model_mode": "mild_70_30",
+                    "n_ensemble_folds": len(self.ensemble_models),
+                    "in_features": TOTAL_FEATURE_DIM,
+                    "hidden_dims": (128, 32),
+                    "ensemble_dir": str(base_dir),
+                }
 
         # 3. Initialize Vision Transformer feature extractor
         self.vit_extractor = ViTFeatureExtractor(device=self.device, pretrained=True)
+
+    def _load_mild_fold(
+        self, checkpoint_path: Path, scaler_path: Path
+    ) -> Tuple[BalancedLayerNormFusionMLP, Dict, StandardScaler, StandardScaler]:
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(f"mild_70_30 checkpoint not found: {checkpoint_path}")
+        if not scaler_path.exists():
+            raise FileNotFoundError(f"mild_70_30 scalers.pkl not found: {scaler_path}")
+
+        ckpt = torch.load(checkpoint_path, map_location=self.device, weights_only=False)
+        in_features = ckpt.get("in_features", TOTAL_FEATURE_DIM)
+        if in_features != TOTAL_FEATURE_DIM:
+            raise ValueError(f"Checkpoint feature dimension mismatch: {in_features} != {TOTAL_FEATURE_DIM}")
+        hidden_dims = tuple(ckpt.get("hidden_dims", (128, 32)))
+        model = BalancedLayerNormFusionMLP(in_features=in_features, hidden_dims=hidden_dims, dropout=0.5)
+        model.load_state_dict(ckpt["model_state_dict"])
+        model.to(self.device)
+        model.eval()
+
+        with open(scaler_path, "rb") as f:
+            sc_dict = pickle.load(f)
+        if not isinstance(sc_dict, dict) or "sc_fft" not in sc_dict or "sc_vit" not in sc_dict:
+            raise ValueError(f"Invalid scalers.pkl format at {scaler_path}: expected keys 'sc_fft', 'sc_vit'")
+        sc_fft: StandardScaler = sc_dict["sc_fft"]
+        sc_vit: StandardScaler = sc_dict["sc_vit"]
+        if sc_fft.mean_.shape != (FFT_BINS,) or sc_vit.mean_.shape != (VIT_EMBEDDING_DIM,):
+            raise ValueError(f"Scaler shape mismatch in {scaler_path}")
+
+        meta = {
+            "epoch": ckpt.get("epoch", "unknown"),
+            "best_val_bal_loss": ckpt.get("best_val_bal_loss"),
+            "in_features": in_features,
+            "hidden_dims": hidden_dims,
+        }
+        return model, meta, sc_fft, sc_vit
 
     def _load_and_verify_checkpoint(
         self, checkpoint_path: Path
@@ -250,13 +383,31 @@ class DeepfakePredictor:
         """
         fused_vec, fft_vec, vit_cls = self.extract_features(face_img)
 
-        # Apply training-only scaler
-        scaled_vec = self.scaler.transform(fused_vec.reshape(1, -1)).astype(np.float32)
-
-        tensor_x = torch.from_numpy(scaled_vec).float().to(self.device)
-        with torch.no_grad():
-            logit = self.model(tensor_x).squeeze().item()
-            score = float(torch.sigmoid(torch.tensor(logit)).item())
+        if self.model_mode == "legacy":
+            scaled_vec = self.scaler.transform(fused_vec.reshape(1, -1)).astype(np.float32)
+            tensor_x = torch.from_numpy(scaled_vec).float().to(self.device)
+            with torch.no_grad():
+                logit = float(self.model(tensor_x).squeeze().item())
+                score = float(torch.sigmoid(torch.tensor(logit)).item())
+            disclaimer = RESEARCH_PROTOTYPE_DISCLAIMER
+            n_folds = 1
+        else:
+            fft_norm, vit_norm = normalize_sample_modalities(fused_vec.reshape(1, -1))
+            fold_probs: List[float] = []
+            fold_logits: List[float] = []
+            with torch.no_grad():
+                for fold_model, sc_fft, sc_vit in self.ensemble_models:
+                    x_f = sc_fft.transform(fft_norm) / np.sqrt(float(FFT_BINS))
+                    x_v = sc_vit.transform(vit_norm) / np.sqrt(float(VIT_EMBEDDING_DIM))
+                    x_scaled = np.concatenate([x_f, x_v], axis=1).astype(np.float32)
+                    tx = torch.from_numpy(x_scaled).float().to(self.device)
+                    lg = float(fold_model(tx).squeeze().item())
+                    fold_logits.append(lg)
+                    fold_probs.append(float(torch.sigmoid(torch.tensor(lg)).item()))
+            score = float(np.mean(fold_probs))
+            logit = float(np.mean(fold_logits))
+            disclaimer = EXPERIMENTAL_MILD_DISCLAIMER
+            n_folds = len(self.ensemble_models)
 
         prediction = "DEEPFAKE" if score >= self.threshold else "REAL"
 
@@ -267,6 +418,8 @@ class DeepfakePredictor:
             "raw_logit": float(logit),
             "threshold": float(self.threshold),
             "is_calibrated": False,
+            "model_mode": self.model_mode,
+            "n_ensemble_folds": n_folds,
             "feature_dim": TOTAL_FEATURE_DIM,
             "feature_breakdown": {
                 "fft_rps_bins": FFT_BINS,
@@ -274,5 +427,5 @@ class DeepfakePredictor:
             },
             "fft_energy_mean": float(np.mean(fft_vec)),
             "vit_norm": float(np.linalg.norm(vit_cls)),
-            "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+            "disclaimer": disclaimer,
         }

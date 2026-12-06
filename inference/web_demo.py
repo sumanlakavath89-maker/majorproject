@@ -1427,6 +1427,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         AI-powered image and video authenticity analysis. Detect facial manipulations and deepfakes
         by identifying spatial self-attention cues and frequency-domain up-sampling artifacts.
       </p>
+      <div id="modelModeBanner" style="margin: 10px auto 14px; display: inline-block; padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">
+        Active Model: Legacy Phase 4 Fusion (Research Prototype)
+      </div>
 
       <!-- NAVIGATION TABS -->
       <div class="tabs-wrapper">
@@ -2315,6 +2318,18 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         closeModal(id);
       }
     }
+
+    fetch('/api/status').then(r => r.json()).then(st => {
+      const b = document.getElementById('modelModeBanner');
+      if (b && st.model_label) {
+        b.textContent = 'Active Model: ' + st.model_label + ' (Research Prototype — Uncalibrated)';
+        if (st.model_mode === 'mild_70_30') {
+          b.style.background = '#fef3c7';
+          b.style.color = '#92400e';
+          b.style.borderColor = '#fcd34d';
+        }
+      }
+    }).catch(() => {});
   </script>
 </body>
 </html>
@@ -2340,9 +2355,20 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(HTML_TEMPLATE.encode("utf-8"))
 
         elif path == "/api/status":
+            mode = getattr(self.predictor, "model_mode", "legacy") if self.predictor else "legacy"
+            n_folds = len(getattr(self.predictor, "ensemble_models", [])) if (self.predictor and mode == "mild_70_30") else 1
+            label = (
+                "Provisional 5-Fold LOPO Ensemble — Experimental"
+                if mode == "mild_70_30"
+                else "Legacy Phase 4 Fusion (best_checkpoint.pt)"
+            )
             self._send_json({
                 "status": "ONLINE",
                 "phase": "Phase 5 Inference Active",
+                "model_mode": mode,
+                "model_label": label,
+                "n_ensemble_folds": n_folds,
+                "is_calibrated": False,
                 "feature_dimension": 926,
                 "components": ["FFT-RPS-158", "ViT-CLS-768"],
             })
@@ -2472,7 +2498,8 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                 if self.group_detector is not None:
                     img_raw = cv2.imread(str(target_file_path))
                     if img_raw is not None:
-                        detected_faces = self.group_detector.detect_group_faces(img_raw)
+                        detect_fn = getattr(self.group_detector, "detect_group_faces", self.group_detector._detect_all_faces)
+                        detected_faces = detect_fn(img_raw)
                         if len(detected_faces) > 1:
                             result = self.group_detector.detect_group_photo(target_file_path)
                             result["group_mode"] = True
@@ -2649,11 +2676,13 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
 
 def launch_web_demo(
-    checkpoint_path: Path,
+    checkpoint_path: Optional[Path] = None,
     scaler_path: Optional[Path] = None,
     host: str = "127.0.0.1",
     port: int = 8080,
     device: str = "cpu",
+    model_mode: str = "legacy",
+    ensemble_dir: Optional[Path] = None,
 ) -> None:
     """
     Launch local HTTP demonstration server on specified port.
@@ -2662,6 +2691,8 @@ def launch_web_demo(
         checkpoint_path=checkpoint_path,
         scaler_path=scaler_path,
         device=device,
+        model_mode=model_mode,
+        ensemble_dir=ensemble_dir,
     )
     image_detector = ImageDeepfakeDetector(predictor=predictor)
     video_detector = VideoDeepfakeDetector(predictor=predictor)
@@ -2680,10 +2711,16 @@ def launch_web_demo(
         server_address = (host, port)
         httpd = ThreadingHTTPServer(server_address, DemoRequestHandler)
 
+    mode_label = (
+        "Provisional 5-Fold LOPO Ensemble — Experimental"
+        if model_mode == "mild_70_30"
+        else "Legacy Phase 4 Fusion (best_checkpoint.pt)"
+    )
     print("\n" + "=" * 76)
     print("PHASE 5: LOCAL INTERACTIVE WEB DEMONSTRATION SERVER")
     print(f"  URL:              http://{host}:{port}/")
-    print(f"  Checkpoint:       {checkpoint_path}")
+    print(f"  Model Mode:       {mode_label}")
+    print(f"  Checkpoint:       {predictor.checkpoint_path}")
     print(f"  Feature Vector:   926 dimensions (158-d FFT + 768-d ViT)")
     print(f"  Serving live:     Deepfake Video Detection Online")
     print("  Press Ctrl+C in terminal to stop.")
