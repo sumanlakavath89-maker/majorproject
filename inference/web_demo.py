@@ -38,9 +38,13 @@ import mimetypes
 import os
 import shutil
 import tempfile
+import threading
+import uuid
+from email.parser import BytesParser
+from email.policy import default as email_policy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from urllib.parse import parse_qs, urlparse
 
 import cv2
@@ -54,6 +58,7 @@ from inference.video_inference import VideoDeepfakeDetector
 from inference.group_photo_inference import GroupPhotoDeepfakeDetector
 
 logger = logging.getLogger(__name__)
+_INFERENCE_SEMAPHORE = threading.Semaphore(4)
 
 # Maximum file sizes
 MAX_IMAGE_SIZE_BYTES = 25 * 1024 * 1024   # 25 MB
@@ -2444,15 +2449,97 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
         except Exception as e:
-            self.send_error(500, f"Error reading sample: {e}")
+            logger.exception(f"Error reading sample {sample_key}: {e}")
+            self.send_error(500, "Error reading sample media.")
+
+    def _parse_content_length(self, max_bytes: int, limit_label: str) -> Optional[int]:
+        """Validate Content-Length header safely and enforce size ceiling."""
+        raw_len = self.headers.get("Content-Length", "0")
+        try:
+            content_length = int(raw_len)
+        except (TypeError, ValueError):
+            self._send_json({"status": "ERROR", "error": "Invalid Content-Length header."}, 400)
+            return None
+        if content_length < 0:
+            self._send_json({"status": "ERROR", "error": "Negative Content-Length header."}, 400)
+            return None
+        if content_length > max_bytes:
+            self._send_json({"status": "ERROR", "error": f"File size exceeds {limit_label} limit."}, 400)
+            return None
+        return content_length
+
+    def _parse_multipart_upload(
+        self,
+        body: bytes,
+        content_type: str,
+        upload_dir: Path,
+        allowed_exts: Set[str],
+        prefix: str,
+        require_image_sample: bool = False,
+    ) -> Tuple[Optional[Path], bool, bool]:
+        """Parse multipart/form-data safely without corrupting binary payloads or colliding."""
+        msg_bytes = (
+            f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
+        )
+        msg = BytesParser(policy=email_policy).parsebytes(msg_bytes)
+        if not msg.is_multipart():
+            self._send_json({"status": "ERROR", "error": "Invalid multipart upload payload."}, 400)
+            return None, False, True
+
+        for part in msg.iter_parts():
+            disp_name = part.get_param("name", header="Content-Disposition")
+            raw_fname = part.get_filename()
+            if disp_name == "sample_key":
+                key = part.get_content()
+                if isinstance(key, bytes):
+                    key = key.decode("utf-8", errors="ignore")
+                key = str(key).strip()
+                if key in BENCHMARK_SAMPLES:
+                    sample_info = BENCHMARK_SAMPLES[key]
+                    if require_image_sample and sample_info.get("type") != "image":
+                        self._send_json({"status": "ERROR", "error": "Selected sample is not an image."}, 400)
+                        return None, False, True
+                    return Path(sample_info["path"]), True, False
+            elif raw_fname is not None:
+                safe_name = Path(raw_fname).name
+                if not safe_name:
+                    self._send_json({"status": "ERROR", "error": "Empty upload filename."}, 400)
+                    return None, False, True
+                ext = Path(safe_name).suffix.lower()
+                if ext not in allowed_exts:
+                    self._send_json({"status": "ERROR", "error": f"Unsupported file type: {ext}"}, 400)
+                    return None, False, True
+                payload = part.get_payload(decode=True)
+                if payload is None:
+                    self._send_json({"status": "ERROR", "error": "Empty uploaded file payload."}, 400)
+                    return None, False, True
+                temp_path = upload_dir / f"{prefix}_{uuid.uuid4().hex}_{safe_name}"
+                with open(temp_path, "wb") as out_f:
+                    out_f.write(payload)
+                return temp_path, False, False
+
+        return None, False, False
+
+    @staticmethod
+    def _cleanup_temp_upload(
+        target_file_path: Optional[Path],
+        upload_dir: Path,
+        is_sample: bool,
+    ) -> None:
+        """Delete temporary uploaded files reliably on all OS path separators."""
+        if is_sample or target_file_path is None:
+            return
+        try:
+            if target_file_path.exists() and target_file_path.resolve().parent == upload_dir.resolve():
+                target_file_path.unlink()
+        except Exception:
+            pass
 
     def _handle_predict(self):
         """Handle media upload or sample reference and invoke real inference."""
         content_type = self.headers.get("Content-Type", "")
-        content_length = int(self.headers.get("Content-Length", 0))
-
-        if content_length > MAX_VIDEO_SIZE_BYTES:
-            self._send_json({"status": "ERROR", "error": "File size exceeds 100 MB limit."}, 400)
+        content_length = self._parse_content_length(MAX_VIDEO_SIZE_BYTES, "100 MB")
+        if content_length is None:
             return
 
         body = self.rfile.read(content_length)
@@ -2464,37 +2551,18 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
         if "multipart/form-data" in content_type and "boundary=" in content_type:
             try:
-                boundary = content_type.split("boundary=")[1].split(";")[0].strip().encode("utf-8")
-                parts = body.split(b"--" + boundary)
-
-                for part in parts:
-                    if b'name="sample_key"' in part:
-                        _, val = part.split(b"\r\n\r\n", 1)
-                        key = val.rstrip(b"\r\n-").decode("utf-8", errors="ignore").strip()
-                        if key in BENCHMARK_SAMPLES:
-                            target_file_path = Path(BENCHMARK_SAMPLES[key]["path"])
-                            is_sample = True
-                            break
-                    elif b'filename="' in part:
-                        header_part, file_bytes = part.split(b"\r\n\r\n", 1)
-                        # Extract sanitized filename
-                        cd_line = [line for line in header_part.split(b"\r\n") if b"Content-Disposition:" in line][0].decode("utf-8", errors="ignore")
-                        raw_fname = Path(cd_line.split('filename="')[1].split('"')[0]).name
-                        clean_bytes = file_bytes.rstrip(b"\r\n-")
-
-                        # Validate file extension
-                        ext = Path(raw_fname).suffix.lower()
-                        if ext not in ALLOWED_IMAGE_EXTS and ext not in ALLOWED_VIDEO_EXTS:
-                            self._send_json({"status": "ERROR", "error": f"Unsupported file type: {ext}"}, 400)
-                            return
-
-                        temp_path = upload_dir / f"upload_{os.getpid()}_{raw_fname}"
-                        with open(temp_path, "wb") as out_f:
-                            out_f.write(clean_bytes)
-                        target_file_path = temp_path
-                        break
+                target_file_path, is_sample, responded = self._parse_multipart_upload(
+                    body,
+                    content_type,
+                    upload_dir,
+                    ALLOWED_IMAGE_EXTS | ALLOWED_VIDEO_EXTS,
+                    prefix="upload",
+                )
+                if responded:
+                    return
             except Exception as err:
-                self._send_json({"status": "ERROR", "error": f"Failed to parse upload request: {err}"}, 400)
+                logger.warning(f"Failed to parse upload request: {err}")
+                self._send_json({"status": "ERROR", "error": "Failed to parse upload request."}, 400)
                 return
 
         elif "application/json" in content_type:
@@ -2514,29 +2582,30 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         is_video = suffix in ALLOWED_VIDEO_EXTS
 
         try:
-            if is_video:
-                result = self.video_detector.detect_video(
-                    target_file_path,
-                    include_thumbnails=True,
-                )
-            else:
-                # Check if image contains multiple faces for group detection
-                if self.group_detector is not None:
-                    img_raw = cv2.imread(str(target_file_path))
-                    if img_raw is not None:
-                        detect_fn = getattr(self.group_detector, "detect_group_faces", self.group_detector._detect_all_faces)
-                        detected_faces = detect_fn(img_raw)
-                        if len(detected_faces) > 1:
-                            result = self.group_detector.detect_group_photo(target_file_path)
-                            result = self._format_group_result(result, target_file_path)
-                            self._send_json(result)
-                            return
+            with _INFERENCE_SEMAPHORE:
+                if is_video:
+                    result = self.video_detector.detect_video(
+                        target_file_path,
+                        include_thumbnails=True,
+                    )
+                else:
+                    # Check if image contains multiple faces for group detection
+                    if self.group_detector is not None:
+                        img_raw = cv2.imread(str(target_file_path))
+                        if img_raw is not None:
+                            detect_fn = getattr(self.group_detector, "detect_group_faces", self.group_detector._detect_all_faces)
+                            detected_faces = detect_fn(img_raw)
+                            if len(detected_faces) > 1:
+                                result = self.group_detector.detect_group_photo(target_file_path)
+                                result = self._format_group_result(result, target_file_path)
+                                self._send_json(result)
+                                return
 
-                result = self.image_detector.detect_image(target_file_path)
+                    result = self.image_detector.detect_image(target_file_path)
 
-            # Generate base64 visual previews for face crop and FFT spectrum
-            previews = self._generate_previews(target_file_path, is_video)
-            result["previews"] = previews
+                # Generate base64 visual previews for face crop and FFT spectrum
+                previews = self._generate_previews(target_file_path, is_video)
+                result["previews"] = previews
 
             # Sanitize paths to avoid exposing full machine filepaths
             result["media_filename"] = target_file_path.name
@@ -2549,23 +2618,16 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
         except Exception as err:
             logger.exception(f"Inference error on {target_file_path.name}: {err}")
-            self._send_json({"status": "ERROR", "error": f"Inference pipeline error: {str(err)}"}, 500)
+            self._send_json({"status": "ERROR", "error": "Internal inference error."}, 500)
 
         finally:
-            # Clean up uploaded temporary files
-            if not is_sample and target_file_path and target_file_path.exists() and "outputs/demo_uploads" in str(target_file_path):
-                try:
-                    target_file_path.unlink()
-                except Exception:
-                    pass
+            self._cleanup_temp_upload(target_file_path, upload_dir, is_sample)
 
     def _handle_group_predict(self):
         """Handle group-photo multi-face deepfake detection request."""
         content_type = self.headers.get("Content-Type", "")
-        content_length = int(self.headers.get("Content-Length", 0))
-
-        if content_length > MAX_IMAGE_SIZE_BYTES:
-            self._send_json({"status": "ERROR", "error": "File size exceeds 25 MB image limit."}, 400)
+        content_length = self._parse_content_length(MAX_IMAGE_SIZE_BYTES, "25 MB image")
+        if content_length is None:
             return
 
         body = self.rfile.read(content_length)
@@ -2577,33 +2639,19 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
         if "multipart/form-data" in content_type and "boundary=" in content_type:
             try:
-                boundary = content_type.split("boundary=")[1].split(";")[0].strip().encode("utf-8")
-                parts = body.split(b"--" + boundary)
-
-                for part in parts:
-                    if b'name="sample_key"' in part:
-                        _, val = part.split(b"\r\n\r\n", 1)
-                        key = val.rstrip(b"\r\n-").decode("utf-8", errors="ignore").strip()
-                        if key in BENCHMARK_SAMPLES:
-                            target_file_path = Path(BENCHMARK_SAMPLES[key]["path"])
-                            is_sample = True
-                            break
-                    elif b'filename="' in part:
-                        header_part, file_bytes = part.split(b"\r\n\r\n", 1)
-                        cd_line = [line for line in header_part.split(b"\r\n") if b"Content-Disposition:" in line][0].decode("utf-8", errors="ignore")
-                        raw_fname = Path(cd_line.split('filename="')[1].split('"')[0]).name
-                        clean_bytes = file_bytes.rstrip(b"\r\n-")
-                        ext = Path(raw_fname).suffix.lower()
-                        if ext not in ALLOWED_IMAGE_EXTS:
-                            self._send_json({"status": "ERROR", "error": f"Unsupported format for group detection: {ext}. Use PNG/JPG/JPEG/WEBP."}, 400)
-                            return
-                        temp_path = upload_dir / f"grp_{os.getpid()}_{raw_fname}"
-                        with open(temp_path, "wb") as out_f:
-                            out_f.write(clean_bytes)
-                        target_file_path = temp_path
-                        break
+                target_file_path, is_sample, responded = self._parse_multipart_upload(
+                    body,
+                    content_type,
+                    upload_dir,
+                    ALLOWED_IMAGE_EXTS,
+                    prefix="grp",
+                    require_image_sample=True,
+                )
+                if responded:
+                    return
             except Exception as err:
-                self._send_json({"status": "ERROR", "error": f"Failed to parse upload: {err}"}, 400)
+                logger.warning(f"Failed to parse group upload: {err}")
+                self._send_json({"status": "ERROR", "error": "Failed to parse upload request."}, 400)
                 return
 
         if not target_file_path or not target_file_path.exists():
@@ -2615,21 +2663,18 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
                 self._send_json({"status": "ERROR", "error": "Group detector not initialized."}, 500)
                 return
 
-            result = self.group_detector.detect_group_photo(target_file_path)
+            with _INFERENCE_SEMAPHORE:
+                result = self.group_detector.detect_group_photo(target_file_path)
             result = self._format_group_result(result, target_file_path)
 
             self._send_json(result)
 
         except Exception as err:
             logger.exception(f"Group inference error: {err}")
-            self._send_json({"status": "ERROR", "error": f"Group inference error: {str(err)}"}, 500)
+            self._send_json({"status": "ERROR", "error": "Internal group inference error."}, 500)
 
         finally:
-            if not is_sample and target_file_path and target_file_path.exists() and "outputs/demo_uploads" in str(target_file_path):
-                try:
-                    target_file_path.unlink()
-                except Exception:
-                    pass
+            self._cleanup_temp_upload(target_file_path, upload_dir, is_sample)
 
     @staticmethod
     def _format_group_result(result: Dict[str, Any], target_file_path: Path) -> Dict[str, Any]:

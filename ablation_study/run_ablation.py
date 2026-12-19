@@ -527,7 +527,7 @@ if __name__ == "__main__":
     FEATURE_MATRIX = PROJECT_ROOT / "outputs" / "fusion" / "fusion_feature_matrix.npz"
     ORIGINAL_FUSION_CKPT = PROJECT_ROOT / "outputs" / "fusion" / "checkpoints" / "best_checkpoint.pt"
     OUTPUT_DIR = CURRENT_DIR / "results"
-    ARTIFACTS_DIR = Path(r"C:\Users\suman\.gemini\antigravity\brain\86286372-bb65-4b57-a709-d86dacd1274e")
+    ARTIFACTS_DIR = OUTPUT_DIR
 
     run_ablation_pipeline(
         feature_matrix_path=FEATURE_MATRIX,

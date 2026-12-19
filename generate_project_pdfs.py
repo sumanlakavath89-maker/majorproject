@@ -38,7 +38,7 @@ from reportlab.platypus import (
 PROJECT_DIR = Path(__file__).resolve().parent
 WORKSPACE_DIR = PROJECT_DIR.parent
 OUTPUT_DIR = WORKSPACE_DIR
-ARTIFACTS_DIR = Path(r"C:\Users\suman\.gemini\antigravity\brain\86286372-bb65-4b57-a709-d86dacd1274e")
+ARTIFACTS_DIR = PROJECT_DIR / "outputs" / "pdf_artifacts"
 
 
 class NumberedCanvas(canvas.Canvas):

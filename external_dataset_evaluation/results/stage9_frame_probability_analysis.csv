@@ -1,0 +1,15 @@
+mode,case,ground_truth,status,total_video_frames,frames_sampled,unique_frame_indices,frames_with_faces,frames_without_faces,frame_indices,frame_scores,calc_mean_prob,calc_median_prob,calc_trimmed_mean_prob,reported_mean_prob,reported_vote_ratio,reported_prediction,math_matches_impl,matches_live_api
+legacy,orig_real_866,REAL,SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.4695, 0.6305, 0.5881, 0.5743, 0.5539, 0.599, 0.5912, 0.5625]",0.5711,0.5812,0.5711,0.5711,0.875,DEEPFAKE,True,True
+legacy,comp_real_866,REAL (mp4v),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.4942, 0.664, 0.5893, 0.5736, 0.5623, 0.6034, 0.641, 0.5365]",0.583,0.5815,0.583,0.583,0.875,DEEPFAKE,True,True
+legacy,lowres_240p_real_866,REAL (240p),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.82, 0.938, 0.896, 0.8913, 0.8892, 0.8545, 0.9096, 0.8383]",0.8796,0.8902,0.8796,0.8796,1.0,DEEPFAKE,True,True
+legacy,orig_fake_866_878,DEEPFAKE,SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.6492, 0.6844, 0.7117, 0.6566, 0.6105, 0.713, 0.6813, 0.6452]",0.669,0.6689,0.669,0.669,1.0,DEEPFAKE,True,True
+legacy,comp_fake_866_878,DEEPFAKE (mp4v),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.6215, 0.7072, 0.7478, 0.682, 0.6412, 0.7122, 0.698, 0.6642]",0.6843,0.69,0.6843,0.6843,1.0,DEEPFAKE,True,True
+legacy,video_short_8frames,REAL (8 frames),SUCCESS,8,8,6,8,0,"[1, 1, 2, 3, 3, 4, 5, 6]","[0.528, 0.528, 0.5376, 0.5795, 0.5795, 0.5877, 0.5906, 0.6699]",0.5751,0.5795,0.5751,0.5751,1.0,DEEPFAKE,True,True
+legacy,video_no_faces,NO_FACE,NO_FACE_DETECTED,16,8,0,0,8,[],[],,,,,,INDETERMINATE,True,True
+mild_70_30,orig_real_866,REAL,SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.0693, 0.2084, 0.1962, 0.2217, 0.1966, 0.1265, 0.0738, 0.0993]",0.149,0.1613,0.149,0.149,0.0,REAL,True,True
+mild_70_30,comp_real_866,REAL (mp4v),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.066, 0.1579, 0.0788, 0.1668, 0.0996, 0.1582, 0.0841, 0.076]",0.1109,0.0918,0.1109,0.1109,0.0,REAL,True,True
+mild_70_30,lowres_240p_real_866,REAL (240p),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.158, 0.5449, 0.4156, 0.2997, 0.3306, 0.3298, 0.5274, 0.1955]",0.3502,0.3302,0.3502,0.3502,0.25,REAL,True,True
+mild_70_30,orig_fake_866_878,DEEPFAKE,SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.7612, 0.7412, 0.891, 0.8428, 0.7243, 0.8929, 0.6814, 0.7929]",0.791,0.7771,0.791,0.791,1.0,DEEPFAKE,True,True
+mild_70_30,comp_fake_866_878,DEEPFAKE (mp4v),SUCCESS,509,8,8,8,0,"[25, 90, 155, 221, 286, 352, 417, 483]","[0.6552, 0.7691, 0.8743, 0.7868, 0.7328, 0.8711, 0.7174, 0.7843]",0.7739,0.7767,0.7739,0.7739,1.0,DEEPFAKE,True,True
+mild_70_30,video_short_8frames,REAL (8 frames),SUCCESS,8,8,6,8,0,"[1, 1, 2, 3, 3, 4, 5, 6]","[0.1121, 0.1121, 0.1113, 0.239, 0.239, 0.152, 0.137, 0.2027]",0.1632,0.1445,0.1632,0.1631,0.0,REAL,True,True
+mild_70_30,video_no_faces,NO_FACE,NO_FACE_DETECTED,16,8,0,0,8,[],[],,,,,,INDETERMINATE,True,True

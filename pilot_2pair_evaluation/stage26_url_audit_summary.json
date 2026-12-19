@@ -1,0 +1,106 @@
+{
+  "total_urls_checked": 800,
+  "unique_urls": 800,
+  "duplicate_urls": 0,
+  "ok_200_count": 800,
+  "missing_count": 0,
+  "unexpected_size_count": 0,
+  "total_verified_bytes": 733657493,
+  "total_verified_mib": 699.67,
+  "total_verified_gib": 0.683,
+  "elapsed_sec": 112.28,
+  "breakdown": {
+    "original_c23": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 137996220,
+      "total_mib": 131.6,
+      "min_mib": 0.486,
+      "max_mib": 4.964
+    },
+    "Deepfakes_c23": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 142780218,
+      "total_mib": 136.17,
+      "min_mib": 0.482,
+      "max_mib": 5.186
+    },
+    "Face2Face_c23": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 140772040,
+      "total_mib": 134.25,
+      "min_mib": 0.407,
+      "max_mib": 5.338
+    },
+    "FaceSwap_c23": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 115107329,
+      "total_mib": 109.77,
+      "min_mib": 0.443,
+      "max_mib": 4.097
+    },
+    "NeuralTextures_c23": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 107312185,
+      "total_mib": 102.34,
+      "min_mib": 0.402,
+      "max_mib": 3.791
+    },
+    "original_c40": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 19467470,
+      "total_mib": 18.57,
+      "min_mib": 0.066,
+      "max_mib": 0.825
+    },
+    "Deepfakes_c40": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 19729050,
+      "total_mib": 18.82,
+      "min_mib": 0.068,
+      "max_mib": 0.84
+    },
+    "Face2Face_c40": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 19620150,
+      "total_mib": 18.71,
+      "min_mib": 0.052,
+      "max_mib": 0.785
+    },
+    "FaceSwap_c40": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 15738701,
+      "total_mib": 15.01,
+      "min_mib": 0.053,
+      "max_mib": 0.591
+    },
+    "NeuralTextures_c40": {
+      "total_urls": 80,
+      "ok_200": 80,
+      "missing": 0,
+      "total_bytes": 15134130,
+      "total_mib": 14.43,
+      "min_mib": 0.051,
+      "max_mib": 0.564
+    }
+  },
+  "missing_urls": [],
+  "unexpected_size_urls": []
+}

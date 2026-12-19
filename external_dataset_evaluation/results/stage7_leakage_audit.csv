@@ -1,0 +1,9 @@
+audit_scope,fold_or_dataset,n_train,n_val,n_test,pair_overlap,source_video_overlap,subject_overlap,sha256_overlap_with_ffpp,is_leak_free,source_file
+legacy_phase4_split,manifest.json,96,32,32,0,0,0,0,True,dataset/manifest.json
+ffpp_5fold_lopo_images,fold_1,384,128,128,0,0,0,0,True,clean_degradation_balanced_evaluation/leakage_audit.json
+ffpp_5fold_lopo_images,fold_2,384,128,128,0,0,0,0,True,clean_degradation_balanced_evaluation/leakage_audit.json
+ffpp_5fold_lopo_images,fold_3,384,128,128,0,0,0,0,True,clean_degradation_balanced_evaluation/leakage_audit.json
+ffpp_5fold_lopo_images,fold_4,384,128,128,0,0,0,0,True,clean_degradation_balanced_evaluation/leakage_audit.json
+ffpp_5fold_lopo_images,fold_5,384,128,128,0,0,0,0,True,clean_degradation_balanced_evaluation/leakage_audit.json
+ffpp_video_robustness,20_source_videos_5_folds,12,4,4,0,0,0,0,True,video_level_robustness_evaluation/integrity_and_leakage_audit.json
+external_celeb_df_v2,official_test_518,0,0,518,0,0,0,0,True,external_dataset_evaluation/results/external_integrity_audit.json

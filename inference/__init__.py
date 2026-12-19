@@ -15,11 +15,22 @@ This package implements Phase 5 real-time deepfake inference:
 
 from __future__ import annotations
 
-from inference.group_inference import GroupPhotoDeepfakeDetector
+from inference.group_photo_inference import GroupPhotoDeepfakeDetector
 from inference.image_inference import ImageDeepfakeDetector
-from inference.predictor import RESEARCH_PROTOTYPE_DISCLAIMER, DeepfakePredictor
+from inference.predictor import (
+    EXPERIMENTAL_MILD_DISCLAIMER,
+    RESEARCH_PROTOTYPE_DISCLAIMER,
+    DeepfakePredictor,
+)
 from inference.video_inference import VideoDeepfakeDetector
 from inference.web_demo import launch_web_demo
+
+DEFAULT_YUNET_THRESHOLDS = {
+    "image": 0.70,
+    "group": 0.60,
+    "video": 0.75,
+    "extraction": 0.80,
+}
 
 __all__ = [
     "DeepfakePredictor",
@@ -28,4 +39,6 @@ __all__ = [
     "VideoDeepfakeDetector",
     "launch_web_demo",
     "RESEARCH_PROTOTYPE_DISCLAIMER",
+    "EXPERIMENTAL_MILD_DISCLAIMER",
+    "DEFAULT_YUNET_THRESHOLDS",
 ]

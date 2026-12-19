@@ -1,0 +1,10 @@
+{
+  "is_leak_free": true,
+  "n_videos": 518,
+  "n_real": 178,
+  "n_fake": 340,
+  "ffpp_sha256_overlap_count": 0,
+  "ffpp_sha256_overlap": [],
+  "duplicate_paths_count": 0,
+  "duplicate_hashes_count": 0
+}

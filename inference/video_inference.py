@@ -27,7 +27,11 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from inference.predictor import RESEARCH_PROTOTYPE_DISCLAIMER, DeepfakePredictor
+from inference.predictor import (
+    EXPERIMENTAL_MILD_DISCLAIMER,
+    RESEARCH_PROTOTYPE_DISCLAIMER,
+    DeepfakePredictor,
+)
 from preprocessing.video_dataset import ensure_yunet_model
 
 logger = logging.getLogger(__name__)
@@ -194,6 +198,12 @@ class VideoDeepfakeDetector:
                 "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
             }
 
+        disclaimer = (
+            EXPERIMENTAL_MILD_DISCLAIMER
+            if getattr(self.predictor, "model_mode", "legacy") == "mild_70_30"
+            else RESEARCH_PROTOTYPE_DISCLAIMER
+        )
+
         # 2. Open video stream
         cap = cv2.VideoCapture(str(video_path))
         if not cap.isOpened():
@@ -201,7 +211,7 @@ class VideoDeepfakeDetector:
                 "status": "ERROR",
                 "error": f"OpenCV failed to open video stream: {video_path.name}",
                 "prediction": "INDETERMINATE",
-                "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+                "disclaimer": disclaimer,
             }
 
         total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -216,16 +226,17 @@ class VideoDeepfakeDetector:
                 "status": "ERROR",
                 "error": f"Invalid video dimensions or zero frames ({width}x{height}, {total_frames} frames)",
                 "prediction": "INDETERMINATE",
-                "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+                "disclaimer": disclaimer,
             }
 
-        # 3. Sample frames uniformly between 5% and 95% of duration
+        # 3. Sample frames uniformly between 5% and 95% of duration (deduplicated for short clips)
         start_frame = max(1, int(total_frames * 0.05))
         end_frame = min(total_frames - 2, int(total_frames * 0.95))
         if start_frame >= end_frame:
             candidate_indices = np.array([total_frames // 2], dtype=int)
         else:
-            candidate_indices = np.linspace(start_frame, end_frame, k_frames, dtype=int)
+            raw_indices = np.linspace(start_frame, end_frame, k_frames, dtype=int)
+            candidate_indices = np.unique(raw_indices)
 
         # 4. Extract face crops from sampled frames
         face_records = self._extract_and_crop_faces(cap, candidate_indices, width, height)
@@ -245,7 +256,7 @@ class VideoDeepfakeDetector:
                     f"No facial regions detected with confidence >= {self.min_face_confidence} "
                     f"across {len(candidate_indices)} sampled frames."
                 ),
-                "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+                "disclaimer": disclaimer,
             }
 
         # 6. Run Multimodal Inference per Frame
@@ -316,5 +327,5 @@ class VideoDeepfakeDetector:
             },
             "per_frame_results": per_frame_results,
             "is_calibrated": False,
-            "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+            "disclaimer": disclaimer,
         }
