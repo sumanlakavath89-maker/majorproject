@@ -1,0 +1,177 @@
+{
+  "1": {
+    "train_groups": [
+      "grp_008",
+      "grp_044",
+      "grp_128",
+      "grp_183",
+      "grp_189",
+      "grp_376",
+      "grp_469",
+      "grp_479",
+      "grp_585",
+      "grp_771",
+      "grp_828",
+      "grp_876",
+      "grp_897",
+      "grp_917",
+      "grp_947",
+      "grp_980",
+      "grp_986"
+    ],
+    "val_groups": [
+      "grp_046",
+      "grp_339",
+      "grp_565",
+      "grp_866",
+      "grp_942"
+    ],
+    "test_groups": [
+      "grp_168",
+      "grp_468",
+      "grp_672",
+      "grp_882",
+      "grp_953"
+    ]
+  },
+  "2": {
+    "train_groups": [
+      "grp_008",
+      "grp_044",
+      "grp_168",
+      "grp_183",
+      "grp_189",
+      "grp_468",
+      "grp_469",
+      "grp_479",
+      "grp_672",
+      "grp_771",
+      "grp_828",
+      "grp_882",
+      "grp_897",
+      "grp_917",
+      "grp_953",
+      "grp_980",
+      "grp_986"
+    ],
+    "val_groups": [
+      "grp_128",
+      "grp_376",
+      "grp_585",
+      "grp_876",
+      "grp_947"
+    ],
+    "test_groups": [
+      "grp_046",
+      "grp_339",
+      "grp_565",
+      "grp_866",
+      "grp_942"
+    ]
+  },
+  "3": {
+    "train_groups": [
+      "grp_008",
+      "grp_046",
+      "grp_168",
+      "grp_183",
+      "grp_339",
+      "grp_468",
+      "grp_469",
+      "grp_565",
+      "grp_672",
+      "grp_771",
+      "grp_866",
+      "grp_882",
+      "grp_897",
+      "grp_942",
+      "grp_953",
+      "grp_980"
+    ],
+    "val_groups": [
+      "grp_044",
+      "grp_189",
+      "grp_479",
+      "grp_828",
+      "grp_917",
+      "grp_986"
+    ],
+    "test_groups": [
+      "grp_128",
+      "grp_376",
+      "grp_585",
+      "grp_876",
+      "grp_947"
+    ]
+  },
+  "4": {
+    "train_groups": [
+      "grp_046",
+      "grp_128",
+      "grp_168",
+      "grp_339",
+      "grp_376",
+      "grp_468",
+      "grp_565",
+      "grp_585",
+      "grp_672",
+      "grp_866",
+      "grp_876",
+      "grp_882",
+      "grp_942",
+      "grp_947",
+      "grp_953"
+    ],
+    "val_groups": [
+      "grp_008",
+      "grp_183",
+      "grp_469",
+      "grp_771",
+      "grp_897",
+      "grp_980"
+    ],
+    "test_groups": [
+      "grp_044",
+      "grp_189",
+      "grp_479",
+      "grp_828",
+      "grp_917",
+      "grp_986"
+    ]
+  },
+  "5": {
+    "train_groups": [
+      "grp_044",
+      "grp_046",
+      "grp_128",
+      "grp_189",
+      "grp_339",
+      "grp_376",
+      "grp_479",
+      "grp_565",
+      "grp_585",
+      "grp_828",
+      "grp_866",
+      "grp_876",
+      "grp_917",
+      "grp_942",
+      "grp_947",
+      "grp_986"
+    ],
+    "val_groups": [
+      "grp_168",
+      "grp_468",
+      "grp_672",
+      "grp_882",
+      "grp_953"
+    ],
+    "test_groups": [
+      "grp_008",
+      "grp_183",
+      "grp_469",
+      "grp_771",
+      "grp_897",
+      "grp_980"
+    ]
+  }
+}

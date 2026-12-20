@@ -1,0 +1,66 @@
+{
+  "n_groups": 27,
+  "n_videos": 108,
+  "n_clean_frames": 3456,
+  "clean_shape": [
+    3456,
+    926
+  ],
+  "clean_finite": true,
+  "fold_leakage_audit": {
+    "all_folds_leak_free": true,
+    "n_folds": 5,
+    "folds": {
+      "fold_1": {
+        "is_leak_free": true,
+        "n_train": 2176,
+        "n_val": 640,
+        "n_test": 640,
+        "identity_overlap_count": 0,
+        "pair_overlap_count": 0,
+        "video_overlap_count": 0
+      },
+      "fold_2": {
+        "is_leak_free": true,
+        "n_train": 2176,
+        "n_val": 640,
+        "n_test": 640,
+        "identity_overlap_count": 0,
+        "pair_overlap_count": 0,
+        "video_overlap_count": 0
+      },
+      "fold_3": {
+        "is_leak_free": true,
+        "n_train": 2048,
+        "n_val": 768,
+        "n_test": 640,
+        "identity_overlap_count": 0,
+        "pair_overlap_count": 0,
+        "video_overlap_count": 0
+      },
+      "fold_4": {
+        "is_leak_free": true,
+        "n_train": 1920,
+        "n_val": 768,
+        "n_test": 768,
+        "identity_overlap_count": 0,
+        "pair_overlap_count": 0,
+        "video_overlap_count": 0
+      },
+      "fold_5": {
+        "is_leak_free": true,
+        "n_train": 2048,
+        "n_val": 640,
+        "n_test": 768,
+        "identity_overlap_count": 0,
+        "pair_overlap_count": 0,
+        "video_overlap_count": 0
+      }
+    }
+  },
+  "overlap_with_stage33c_actors": [],
+  "overlap_with_celebdf_videos": [],
+  "zero_external_leakage": true,
+  "elapsed_sec": 6644.54,
+  "total_storage_mib": 373.61
+}

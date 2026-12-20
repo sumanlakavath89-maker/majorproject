@@ -1,0 +1,15 @@
+slice,n_images,gt_faces,analyzed_faces,matched_tp_det,false_alarm_fp_det,missed_fn_det,det_precision,det_recall,missed_face_rate
+cohort:synthetic_base,50,346,346,346,0,0,1.0,1.0,0.0
+cohort:synthetic_degraded,60,420,420,420,0,0,1.0,1.0,0.0
+cohort:natural_clean,6,110,108,108,0,2,1.0,0.9818181818181818,0.01818181818181818
+cohort:natural_crowded_exploratory,6,182,138,138,0,44,1.0,0.7582417582417582,0.24175824175824176
+cohort:zero_face_control,5,0,0,0,0,0,0.0,0.0,0.0
+base_tier:2-5,20,71,71,71,0,0,1.0,1.0,0.0
+base_tier:6-10,18,142,142,142,0,0,1.0,1.0,0.0
+base_tier:10+,12,133,133,133,0,0,1.0,1.0,0.0
+deg:small_face,10,70,70,70,0,0,1.0,1.0,0.0
+deg:blur,10,70,70,70,0,0,1.0,1.0,0.0
+deg:occlusion,10,70,70,70,0,0,1.0,1.0,0.0
+deg:jpeg_q75,10,70,70,70,0,0,1.0,1.0,0.0
+deg:jpeg_q50,10,70,70,70,0,0,1.0,1.0,0.0
+deg:jpeg_q30,10,70,70,70,0,0,1.0,1.0,0.0

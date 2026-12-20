@@ -1,0 +1,8 @@
+{
+  "n_synthetic_source_videos": 117,
+  "n_synthetic_unique_actors": 64,
+  "overlap_with_5pair_videos": [],
+  "overlap_with_5pair_actors": [],
+  "overlap_with_2pair_pilot_actors": [],
+  "zero_leakage_verified": true
+}

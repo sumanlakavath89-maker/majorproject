@@ -1,0 +1,16 @@
+fold,split,n_groups,groups,n_frames,n_real,n_fake
+1,train,17,grp_008;grp_044;grp_128;grp_183;grp_189;grp_376;grp_469;grp_479;grp_585;grp_771;grp_828;grp_876;grp_897;grp_917;grp_947;grp_980;grp_986,2176,1088,1088
+1,val,5,grp_046;grp_339;grp_565;grp_866;grp_942,640,320,320
+1,test,5,grp_168;grp_468;grp_672;grp_882;grp_953,640,320,320
+2,train,17,grp_008;grp_044;grp_168;grp_183;grp_189;grp_468;grp_469;grp_479;grp_672;grp_771;grp_828;grp_882;grp_897;grp_917;grp_953;grp_980;grp_986,2176,1088,1088
+2,val,5,grp_128;grp_376;grp_585;grp_876;grp_947,640,320,320
+2,test,5,grp_046;grp_339;grp_565;grp_866;grp_942,640,320,320
+3,train,16,grp_008;grp_046;grp_168;grp_183;grp_339;grp_468;grp_469;grp_565;grp_672;grp_771;grp_866;grp_882;grp_897;grp_942;grp_953;grp_980,2048,1024,1024
+3,val,6,grp_044;grp_189;grp_479;grp_828;grp_917;grp_986,768,384,384
+3,test,5,grp_128;grp_376;grp_585;grp_876;grp_947,640,320,320
+4,train,15,grp_046;grp_128;grp_168;grp_339;grp_376;grp_468;grp_565;grp_585;grp_672;grp_866;grp_876;grp_882;grp_942;grp_947;grp_953,1920,960,960
+4,val,6,grp_008;grp_183;grp_469;grp_771;grp_897;grp_980,768,384,384
+4,test,6,grp_044;grp_189;grp_479;grp_828;grp_917;grp_986,768,384,384
+5,train,16,grp_044;grp_046;grp_128;grp_189;grp_339;grp_376;grp_479;grp_565;grp_585;grp_828;grp_866;grp_876;grp_917;grp_942;grp_947;grp_986,2048,1024,1024
+5,val,5,grp_168;grp_468;grp_672;grp_882;grp_953,640,320,320
+5,test,6,grp_008;grp_183;grp_469;grp_771;grp_897;grp_980,768,384,384
