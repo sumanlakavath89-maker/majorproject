@@ -78,4 +78,24 @@ Thumbs.db
 # Temporary files
 *.tmp
 tmpfm*
+.pytest_cache/
+
+# Generated experiment caches, extracted frames/crops, folds, and downloaded videos
+*.npz
+*.mp4
+*.avi
+*/folds/
+*/features/
+*/crops/
+*/extracted_frames/
+*/extracted_faces/
+*/staging_ffpp_c23/
+*/video_copies/
+outputs/group_detection/
+external_dataset_evaluation/figures/
+group_image_evaluation/scenes/
+group_image_evaluation/natural_real_controls/
+group_image_evaluation/zero_face_controls/
+h264_robustness_evaluation/videos/
+robustness_v2_experiment/results/checkpoints/
 

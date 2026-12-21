@@ -260,3 +260,26 @@ python -m pytest tests/test_inference.py -v
 3. **Cross-Compression Specificity:** Under heavy H.264 c23 compression artifacts, high-frequency spectral patterns may increase false alarm rates on real frames while maintaining 100% sensitivity on deepfakes.
 4. **Standalone Web Server:** The Phase 5 web laboratory runs using Python's native `ThreadingHTTPServer` with zero external Node.js/npm dependencies on `http://127.0.0.1:8080/`.
 
+
+---
+
+## 9. Installation & Environment Reproducibility
+
+**Verified Environment:** `Python 3.14.6` (Windows 11, CPU)
+
+```powershell
+# Create and activate a virtual environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+
+# Exact reproducible environment (recommended for saved StandardScaler pickles)
+pip install -r requirements-lock.txt
+
+# Or flexible minimum versions (includes imageio-ffmpeg for H.264 evaluation)
+pip install -r requirements.txt
+```
+
+### Inference Modes & Group-Photo Low-Resolution Abstention (Stages 10–37.7)
+- **Default (`legacy`):** `python main.py --web-demo` (`best_checkpoint.pt` + `feature_scaler.pkl`).
+- **Experimental 5-Fold LOPO Ensemble (`mild_70_30`):** `python main.py --web-demo --model-mode mild_70_30 --port 8081`.
+- **Group-Photo Detection:** Native-resolution YuNet primary (`0.60`) + secondary (`0.50`) + IoU NMS (`0.35`) + empty-only fallback (`0.45`). Detected faces with padded crop `< 20px` (`MIN_FACE_DIM = 20`) emit explicit `ABSTAIN_LOW_RES` records (`INSUFFICIENT_EVIDENCE` when all faces abstain) rather than being classified.

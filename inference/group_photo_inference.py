@@ -36,7 +36,12 @@ logger = logging.getLogger(__name__)
 
 SUPPORTED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
 MIN_FACE_DIM = 20          # Minimum padded crop dimension (pixels)
-FALLBACK_THRESHOLD = 0.45  # Secondary confidence threshold if initial detection finds 0 faces
+MIXED_SCALE_THRESHOLD = 0.50  # Secondary native-resolution pass for missed small faces
+MIXED_SCALE_NMS_IOU = 0.35    # IoU threshold for merging primary & secondary passes
+FALLBACK_THRESHOLD = 0.45  # Fallback threshold when combined detection finds 0 faces
+ABSTENTION_PREDICTION = "ABSTAIN_LOW_RES"
+ABSTENTION_REASON_LOW_RES = "BELOW_MIN_CROP_DIMENSION"
+ABSTENTION_COLOR_BGR = (0, 180, 255)  # Neutral amber in BGR
 
 
 class GroupPhotoDeepfakeDetector:
@@ -82,6 +87,65 @@ class GroupPhotoDeepfakeDetector:
         """Backward-compatible alias for _detect_all_faces()."""
         return self._detect_all_faces(img_bgr)
 
+    @staticmethod
+    def _extract_face_records(
+        faces: Optional[np.ndarray],
+        w_orig: int,
+        h_orig: int,
+    ) -> List[Dict]:
+        """Convert raw YuNet detections into clamped bbox/confidence records."""
+        if faces is None or len(faces) == 0:
+            return []
+
+        records: List[Dict] = []
+        for face in faces:
+            x, y, w, h = face[0:4].astype(int)
+            conf = float(face[-1])
+            x = max(0, x)
+            y = max(0, y)
+            w = min(w, w_orig - x)
+            h = min(h, h_orig - y)
+            if w > 0 and h > 0:
+                records.append({"bbox": [x, y, w, h], "confidence": conf})
+        return records
+
+    @staticmethod
+    def _compute_iou(box_a: List[int], box_b: List[int]) -> float:
+        """Compute Intersection-over-Union for two [x, y, w, h] boxes."""
+        ax1, ay1, aw, ah = box_a
+        bx1, by1, bw, bh = box_b
+        ix1 = max(ax1, bx1)
+        iy1 = max(ay1, by1)
+        ix2 = min(ax1 + aw, bx1 + bw)
+        iy2 = min(ay1 + ah, by1 + bh)
+        inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+        if inter == 0:
+            return 0.0
+        union = aw * ah + bw * bh - inter
+        return inter / union if union > 0 else 0.0
+
+    @classmethod
+    def _merge_detections_nms(
+        cls,
+        primary_records: List[Dict],
+        secondary_records: List[Dict],
+        iou_threshold: float = MIXED_SCALE_NMS_IOU,
+    ) -> List[Dict]:
+        """Merge primary and secondary detections using confidence-ordered NMS."""
+        tagged = [(1, rec) for rec in primary_records] + [
+            (0, rec) for rec in secondary_records
+        ]
+        tagged.sort(key=lambda item: (item[1]["confidence"], item[0]), reverse=True)
+
+        kept: List[Dict] = []
+        for _, candidate in tagged:
+            if all(
+                cls._compute_iou(candidate["bbox"], existing["bbox"]) < iou_threshold
+                for existing in kept
+            ):
+                kept.append(candidate)
+        return kept
+
     def _detect_all_faces(
         self,
         img_bgr: np.ndarray,
@@ -89,14 +153,11 @@ class GroupPhotoDeepfakeDetector:
         """
         Detect ALL faces in a BGR image using YuNet.
 
-        Unlike image_inference._detect_and_crop_face() which picks only the
-        largest face, this method returns every face above the confidence
-        threshold, sorted by area (largest first).
-
-        Parameters
-        ----------
-        img_bgr : np.ndarray
-            Full BGR image (any resolution).
+        Runs a primary pass at `min_face_confidence` (0.60), a secondary
+        native-resolution pass at `MIXED_SCALE_THRESHOLD` (0.50) merged via
+        IoU-based NMS (0.35) to recover missed smaller faces even when larger
+        faces are present, and falls back to `FALLBACK_THRESHOLD` (0.45)
+        exclusively when the combined result is empty.
 
         Returns
         -------
@@ -113,31 +174,34 @@ class GroupPhotoDeepfakeDetector:
             score_threshold=self.min_face_confidence,
         )
         _, faces = detector.detect(img_bgr)
+        face_records = self._extract_face_records(faces, w_orig, h_orig)
 
-        # Fallback: lower threshold if zero faces detected initially
-        if (faces is None or len(faces) == 0) and self.min_face_confidence > FALLBACK_THRESHOLD:
+        # Mixed-scale secondary pass at 0.50 even when primary already found faces
+        if self.min_face_confidence > MIXED_SCALE_THRESHOLD:
+            detector.setScoreThreshold(MIXED_SCALE_THRESHOLD)
+            _, secondary_faces = detector.detect(img_bgr)
+            secondary_records = self._extract_face_records(
+                secondary_faces, w_orig, h_orig
+            )
+            if secondary_records:
+                face_records = self._merge_detections_nms(
+                    face_records,
+                    secondary_records,
+                    iou_threshold=MIXED_SCALE_NMS_IOU,
+                )
+
+        # Fallback: lower threshold to 0.45 exclusively if combined result is empty
+        if not face_records and self.min_face_confidence > FALLBACK_THRESHOLD:
             logger.debug(
-                "No faces at threshold %.2f; retrying at %.2f",
-                self.min_face_confidence,
+                "No faces in primary/mixed-scale passes; retrying at %.2f",
                 FALLBACK_THRESHOLD,
             )
             detector.setScoreThreshold(FALLBACK_THRESHOLD)
-            _, faces = detector.detect(img_bgr)
+            _, fallback_faces = detector.detect(img_bgr)
+            face_records = self._extract_face_records(fallback_faces, w_orig, h_orig)
 
-        if faces is None or len(faces) == 0:
+        if not face_records:
             return []
-
-        face_records = []
-        for face in faces:
-            x, y, w, h = face[0:4].astype(int)
-            conf = float(face[-1])
-            # Clamp to image bounds
-            x = max(0, x)
-            y = max(0, y)
-            w = min(w, w_orig - x)
-            h = min(h, h_orig - y)
-            if w > 0 and h > 0:
-                face_records.append({"bbox": [x, y, w, h], "confidence": conf})
 
         # Sort by area descending (largest face first)
         face_records.sort(key=lambda f: f["bbox"][2] * f["bbox"][3], reverse=True)
@@ -206,16 +270,21 @@ class GroupPhotoDeepfakeDetector:
         for face in per_face_results:
             bbox = face["bbox"]          # original [x, y, w, h]
             prediction = face["prediction"]
-            score = face["score"]
+            score = face.get("score")
             face_idx = face["face_index"]
 
             x, y, w, h = bbox
             x2 = x + w
             y2 = y + h
 
-            color_bgr = (0, 255, 0) if prediction == "REAL" else (0, 0, 255)
-            verdict_short = "REAL" if prediction == "REAL" else "FAKE"
-            label = f"F{face_idx}: {verdict_short} {score:.4f}"
+            if face.get("abstained") or prediction == ABSTENTION_PREDICTION:
+                color_bgr = ABSTENTION_COLOR_BGR
+                label = f"F{face_idx}: LOW-RES (ABSTAIN)"
+            else:
+                color_bgr = (0, 255, 0) if prediction == "REAL" else (0, 0, 255)
+                verdict_short = "REAL" if prediction == "REAL" else "FAKE"
+                score_val = float(score) if isinstance(score, (int, float)) else 0.0
+                label = f"F{face_idx}: {verdict_short} {score_val:.4f}"
 
             # Draw rectangle
             cv2.rectangle(annotated, (x, y), (x2, y2), color_bgr, 2)
@@ -248,6 +317,31 @@ class GroupPhotoDeepfakeDetector:
             return ""
         return base64.b64encode(buf.tobytes()).decode("utf-8")
 
+    @staticmethod
+    def _error_response(error_msg: str, img_path_str: str) -> Dict:
+        """Build a schema-consistent ERROR response with zero face counts."""
+        return {
+            "status": "ERROR",
+            "classification_status": "ERROR",
+            "error": error_msg,
+            "image_path": img_path_str,
+            "total_faces_detected": 0,
+            "detected_face_count": 0,
+            "faces_analyzed": 0,
+            "classified_face_count": 0,
+            "faces_skipped": 0,
+            "abstained_face_count": 0,
+            "abstention_reasons": {},
+            "overall_verdict": "INDETERMINATE",
+            "prediction": "INDETERMINATE",
+            "deepfake_count": 0,
+            "real_count": 0,
+            "max_deepfake_score": 0.0,
+            "per_face_results": [],
+            "annotated_image_b64": None,
+            "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+        }
+
     def detect_group_photo(
         self,
         image_input: Union[Path, str, Image.Image, np.ndarray],
@@ -263,10 +357,11 @@ class GroupPhotoDeepfakeDetector:
         Returns
         -------
         dict with keys:
-            status, image_path, total_faces_detected, faces_analyzed,
-            faces_skipped, overall_verdict, deepfake_count, real_count,
-            max_deepfake_score, per_face_results, annotated_image_b64,
-            disclaimer.
+            status, classification_status, image_path, total_faces_detected,
+            detected_face_count, faces_analyzed, classified_face_count,
+            faces_skipped, abstained_face_count, abstention_reasons,
+            overall_verdict, deepfake_count, real_count, max_deepfake_score,
+            per_face_results, annotated_image_b64, disclaimer.
         """
         img_path_str = (
             str(image_input) if isinstance(image_input, (str, Path)) else "in_memory_image"
@@ -276,21 +371,11 @@ class GroupPhotoDeepfakeDetector:
         if isinstance(image_input, (str, Path)):
             p = Path(image_input)
             if not p.exists():
-                return {
-                    "status": "ERROR",
-                    "error": f"Image file not found: {p}",
-                    "image_path": img_path_str,
-                    "prediction": "INDETERMINATE",
-                    "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
-                }
+                return self._error_response(f"Image file not found: {p}", img_path_str)
             if p.stat().st_size == 0:
-                return {
-                    "status": "ERROR",
-                    "error": f"Zero-byte corrupted image file: {p.name}",
-                    "image_path": img_path_str,
-                    "prediction": "INDETERMINATE",
-                    "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
-                }
+                return self._error_response(
+                    f"Zero-byte corrupted image file: {p.name}", img_path_str
+                )
             try:
                 img_bgr = cv2.imread(str(p))
                 if img_bgr is None:
@@ -299,13 +384,9 @@ class GroupPhotoDeepfakeDetector:
                             np.array(pil_raw.convert("RGB")), cv2.COLOR_RGB2BGR
                         )
             except (UnidentifiedImageError, Exception) as err:
-                return {
-                    "status": "ERROR",
-                    "error": f"Unreadable or corrupted image: {err}",
-                    "image_path": img_path_str,
-                    "prediction": "INDETERMINATE",
-                    "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
-                }
+                return self._error_response(
+                    f"Unreadable or corrupted image: {err}", img_path_str
+                )
         elif isinstance(image_input, np.ndarray):
             # Accept RGB numpy arrays; convert to BGR for OpenCV
             if image_input.ndim == 3 and image_input.shape[2] == 3:
@@ -315,22 +396,14 @@ class GroupPhotoDeepfakeDetector:
         elif isinstance(image_input, Image.Image):
             img_bgr = cv2.cvtColor(np.array(image_input.convert("RGB")), cv2.COLOR_RGB2BGR)
         else:
-            return {
-                "status": "ERROR",
-                "error": f"Unsupported input type: {type(image_input)}",
-                "image_path": img_path_str,
-                "prediction": "INDETERMINATE",
-                "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
-            }
+            return self._error_response(
+                f"Unsupported input type: {type(image_input)}", img_path_str
+            )
 
         if img_bgr is None or img_bgr.size == 0:
-            return {
-                "status": "ERROR",
-                "error": "Failed to decode image (empty array after loading).",
-                "image_path": img_path_str,
-                "prediction": "INDETERMINATE",
-                "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
-            }
+            return self._error_response(
+                "Failed to decode image (empty array after loading).", img_path_str
+            )
 
         # ── 2. Detect all faces ────────────────────────────────────────────────
         face_records = self._detect_all_faces(img_bgr)
@@ -338,11 +411,17 @@ class GroupPhotoDeepfakeDetector:
         if not face_records:
             return {
                 "status": "NO_FACE_DETECTED",
+                "classification_status": "NO_FACE_DETECTED",
                 "image_path": img_path_str,
                 "total_faces_detected": 0,
+                "detected_face_count": 0,
                 "faces_analyzed": 0,
+                "classified_face_count": 0,
                 "faces_skipped": 0,
+                "abstained_face_count": 0,
+                "abstention_reasons": {},
                 "overall_verdict": "INDETERMINATE",
+                "prediction": "INDETERMINATE",
                 "deepfake_count": 0,
                 "real_count": 0,
                 "max_deepfake_score": 0.0,
@@ -357,10 +436,12 @@ class GroupPhotoDeepfakeDetector:
             }
 
         total_detected = len(face_records)
+        h_orig, w_orig = img_bgr.shape[:2]
 
-        # ── 3. Crop, classify each face ────────────────────────────────────────
+        # ── 3. Crop, classify each face (or abstain if below MIN_FACE_DIM) ─────
         per_face_results: List[Dict] = []
         skipped = 0
+        abstained_low_res = 0
 
         for idx, fr in enumerate(face_records):
             bbox = fr["bbox"]
@@ -369,10 +450,40 @@ class GroupPhotoDeepfakeDetector:
             pil_crop, padded_bbox = self._crop_face(img_bgr, bbox)
 
             if pil_crop is None:
+                bx, by, bw, bh = bbox
+                mx = int(bw * self.margin_ratio)
+                my = int(bh * self.margin_ratio)
+                px1 = max(0, bx - mx)
+                py1 = max(0, by - my)
+                px2 = min(w_orig, bx + bw + mx)
+                py2 = min(h_orig, by + bh + my)
+                cw = max(0, px2 - px1)
+                ch = max(0, py2 - py1)
                 skipped += 1
+                abstained_low_res += 1
                 logger.debug(
-                    "Face %d skipped: crop too small or empty (bbox=%s).", idx, bbox
+                    "Face %d abstained (%s): crop %dx%d < MIN_FACE_DIM=%d (bbox=%s).",
+                    idx, ABSTENTION_PREDICTION, cw, ch, MIN_FACE_DIM, bbox,
                 )
+                per_face_results.append({
+                    "face_index": idx,
+                    "face_confidence": round(conf, 4),
+                    "bbox": [int(v) for v in bbox],
+                    "padded_bbox": [int(px1), int(py1), int(px2), int(py2)],
+                    "crop_size": [int(cw), int(ch)],
+                    "prediction": ABSTENTION_PREDICTION,
+                    "abstained": True,
+                    "abstention_reason": ABSTENTION_REASON_LOW_RES,
+                    "score": None,
+                    "raw_logit": None,
+                    "threshold": None,
+                    "fft_energy_mean": None,
+                    "vit_norm": None,
+                    "is_calibrated": False,
+                    "warnings": [
+                        f"LOW_RES: Padded crop {cw}x{ch}px below MIN_FACE_DIM={MIN_FACE_DIM}px"
+                    ],
+                })
                 continue
 
             # Run inference through existing predictor
@@ -390,6 +501,8 @@ class GroupPhotoDeepfakeDetector:
                 "padded_bbox": [int(v) for v in padded_bbox],
                 "crop_size": [224, 224],
                 "prediction": pred_dict["prediction"],
+                "abstained": False,
+                "abstention_reason": None,
                 "score": round(pred_dict["score"], 4),
                 "raw_logit": round(pred_dict["raw_logit"], 4),
                 "threshold": pred_dict["threshold"],
@@ -398,37 +511,75 @@ class GroupPhotoDeepfakeDetector:
                 "is_calibrated": False,
             })
 
-        faces_analyzed = len(per_face_results)
+        classified_faces = [f for f in per_face_results if not f.get("abstained")]
+        faces_analyzed = len(classified_faces)
+        abstention_reasons = (
+            {ABSTENTION_REASON_LOW_RES: abstained_low_res}
+            if abstained_low_res > 0
+            else {}
+        )
 
         # ── 4. Aggregate results ───────────────────────────────────────────────
         if faces_analyzed == 0:
+            if abstained_low_res > 0:
+                annotated_b64 = self._annotate_image(img_bgr, per_face_results)
+                return {
+                    "status": "INSUFFICIENT_EVIDENCE",
+                    "classification_status": "INSUFFICIENT_EVIDENCE",
+                    "image_path": img_path_str,
+                    "total_faces_detected": total_detected,
+                    "detected_face_count": total_detected,
+                    "faces_analyzed": 0,
+                    "classified_face_count": 0,
+                    "faces_skipped": skipped,
+                    "abstained_face_count": abstained_low_res,
+                    "abstention_reasons": abstention_reasons,
+                    "overall_verdict": "INSUFFICIENT_EVIDENCE",
+                    "prediction": "INDETERMINATE",
+                    "deepfake_count": 0,
+                    "real_count": 0,
+                    "max_deepfake_score": 0.0,
+                    "per_face_results": per_face_results,
+                    "annotated_image_b64": annotated_b64,
+                    "is_calibrated": False,
+                    "message": (
+                        f"Detected {total_detected} face(s), all below minimum padded crop "
+                        f"dimension ({MIN_FACE_DIM}px); abstained from classification due to "
+                        "insufficient resolution evidence."
+                    ),
+                    "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
+                }
             return {
                 "status": "NO_FACE_DETECTED",
+                "classification_status": "NO_FACE_DETECTED",
                 "image_path": img_path_str,
                 "total_faces_detected": total_detected,
+                "detected_face_count": total_detected,
                 "faces_analyzed": 0,
+                "classified_face_count": 0,
                 "faces_skipped": skipped,
+                "abstained_face_count": 0,
+                "abstention_reasons": {},
                 "overall_verdict": "INDETERMINATE",
+                "prediction": "INDETERMINATE",
                 "deepfake_count": 0,
                 "real_count": 0,
                 "max_deepfake_score": 0.0,
                 "per_face_results": [],
                 "annotated_image_b64": None,
                 "message": (
-                    f"Detected {total_detected} face(s) but all were too small or low quality "
-                    f"(minimum dimension: {MIN_FACE_DIM}px after padding). "
-                    "Try a higher-resolution image."
+                    f"Detected {total_detected} face(s) but all failed inference."
                 ),
                 "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
             }
 
-        deepfake_faces = [f for f in per_face_results if f["prediction"] == "DEEPFAKE"]
-        real_faces = [f for f in per_face_results if f["prediction"] == "REAL"]
+        deepfake_faces = [f for f in classified_faces if f["prediction"] == "DEEPFAKE"]
+        real_faces = [f for f in classified_faces if f["prediction"] == "REAL"]
 
         deepfake_count = len(deepfake_faces)
         real_count = len(real_faces)
 
-        # Overall verdict: flag as DEEPFAKE if ANY face is classified deepfake
+        # Overall verdict: flag as DEEPFAKE if ANY classified face is deepfake
         if deepfake_count > 0:
             overall_verdict = "DEEPFAKE"
         else:
@@ -437,17 +588,26 @@ class GroupPhotoDeepfakeDetector:
         max_deepfake_score = (
             max(f["score"] for f in deepfake_faces) if deepfake_faces else 0.0
         )
+        classification_status = (
+            "PARTIAL_ABSTENTION" if abstained_low_res > 0 else "CLASSIFIED"
+        )
 
         # ── 5. Generate annotated image ────────────────────────────────────────
         annotated_b64 = self._annotate_image(img_bgr, per_face_results)
 
-        return {
+        result_dict = {
             "status": "SUCCESS",
+            "classification_status": classification_status,
             "image_path": img_path_str,
             "total_faces_detected": total_detected,
+            "detected_face_count": total_detected,
             "faces_analyzed": faces_analyzed,
+            "classified_face_count": faces_analyzed,
             "faces_skipped": skipped,
+            "abstained_face_count": abstained_low_res,
+            "abstention_reasons": abstention_reasons,
             "overall_verdict": overall_verdict,
+            "prediction": overall_verdict,
             "deepfake_count": deepfake_count,
             "real_count": real_count,
             "max_deepfake_score": round(max_deepfake_score, 4),
@@ -456,3 +616,9 @@ class GroupPhotoDeepfakeDetector:
             "is_calibrated": False,
             "disclaimer": RESEARCH_PROTOTYPE_DISCLAIMER,
         }
+        if abstained_low_res > 0:
+            result_dict["message"] = (
+                f"Classified {faces_analyzed} face(s); abstained on {abstained_low_res} "
+                f"low-resolution face(s) below {MIN_FACE_DIM}px padded crop dimension."
+            )
+        return result_dict

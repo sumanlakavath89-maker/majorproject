@@ -790,9 +790,11 @@ def run_group_photo_inference(
 
     print("-" * 76)
     print(f"  Status:                {result.get('status', 'UNKNOWN')}")
+    print(f"  Classification Status: {result.get('classification_status', 'UNKNOWN')}")
     print(f"  Overall Verdict:       {result.get('overall_verdict', 'INDETERMINATE')}")
     print(f"  Faces Detected:        {result.get('total_faces_detected', 0)}")
     print(f"  Faces Analyzed:        {result.get('faces_analyzed', 0)}")
+    print(f"  Faces Abstained:       {result.get('abstained_face_count', 0)} (low resolution)")
     print(f"  Faces Skipped:         {result.get('faces_skipped', 0)} (too small or low quality)")
     print(f"  Deepfake Faces:        {result.get('deepfake_count', 0)}")
     print(f"  Real Faces:            {result.get('real_count', 0)}")
@@ -803,10 +805,11 @@ def run_group_photo_inference(
         print("\n  Per-Face Breakdown:")
         for f in per_face:
             verdict = f['prediction']
-            score = f['score']
+            score = f.get('score')
+            score_str = f"{score:.4f}" if isinstance(score, (int, float)) else "N/A (ABSTAIN)"
             conf = f['face_confidence']
             bbox = f['bbox']
-            print(f"    Face {f['face_index']}: {verdict:<8}  score={score:.4f}  "
+            print(f"    Face {f['face_index']}: {verdict:<15}  score={score_str:<13}  "
                   f"detect_conf={conf:.3f}  bbox={bbox}")
 
     if result.get("message"):

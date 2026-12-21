@@ -1,0 +1,13 @@
+# Exact verified package versions for Python 3.14.6 (Windows 11, CPU)
+# Tested across Stage 34-38 regression and live HTTP test suites (50/50 passing)
+opencv-python==5.0.0.93
+numpy==2.5.3
+pillow==12.3.0
+pandas==3.0.6
+scikit-learn==1.9.1
+matplotlib==3.11.2
+tqdm==4.70.1
+scipy==1.18.1
+torch==2.14.1
+torchvision==0.29.1
+imageio-ffmpeg==0.8.2

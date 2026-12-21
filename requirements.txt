@@ -17,3 +17,6 @@ scipy>=1.10.0
 # Phase 3: Vision Transformer (ViT) Feature Extraction
 torch>=2.0.0
 torchvision>=0.15.0
+
+# Phase 6 / H.264 Robustness Evaluation (bundled FFmpeg libx264)
+imageio-ffmpeg>=0.8.2

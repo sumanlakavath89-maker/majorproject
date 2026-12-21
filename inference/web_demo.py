@@ -1237,6 +1237,16 @@ HTML_TEMPLATE = """<!DOCTYPE html>
       border-top: 3px solid var(--verdict-fake);
     }
 
+    .frame-card.abstain {
+      border-top: 3px solid #d97706;
+      background: #fffbeb;
+    }
+
+    .frame-badge.abstain {
+      background: #fef3c7;
+      color: #92400e;
+    }
+
     .frame-thumb {
       width: 72px;
       height: 72px;
@@ -1800,12 +1810,13 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             <span class="stat-pill" id="groupStatTotal">Faces: 0</span>
             <span class="stat-pill" id="groupStatReal" style="color: #16a34a; border-color: #86efac; background: #f0fdf4;">Authentic (Green): 0</span>
             <span class="stat-pill" id="groupStatFake" style="color: #dc2626; border-color: #fca5a5; background: #fef2f2;">Manipulated (Red): 0</span>
+            <span class="stat-pill" id="groupStatAbstain" style="color: #b45309; border-color: #fcd34d; background: #fffbeb;">Abstained (Low Res): 0</span>
             <span class="stat-pill" id="groupStatVerdict">Verdict: ALL_REAL</span>
           </div>
         </div>
         <div style="margin: 16px 0; text-align: center;">
           <img id="groupAnnotatedImg" src="" alt="Annotated Group Photo" style="max-width: 100%; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--border-color); display: none;" />
-          <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Visual Bounding Boxes: Green = REAL Face, Red = DEEPFAKE Face with individual confidence badges</p>
+          <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">Visual Bounding Boxes: Green = REAL Face, Red = DEEPFAKE Face, Amber = LOW-RES (ABSTAIN)</p>
         </div>
         <h5 style="margin: 12px 0 8px 0; font-size: 14px; font-weight: 600; color: var(--text-navy);">Detected Facial Subjects:</h5>
         <div class="timeline-grid" id="groupFacesGrid"></div>
@@ -2166,20 +2177,35 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return;
       }
 
-      const isFake = data.prediction === 'DEEPFAKE';
+      const isInsufficient = (
+        data.status === 'INSUFFICIENT_EVIDENCE' ||
+        data.classification_status === 'INSUFFICIENT_EVIDENCE' ||
+        data.overall_verdict === 'INSUFFICIENT_EVIDENCE' ||
+        data.group_verdict === 'INSUFFICIENT_EVIDENCE' ||
+        data.prediction === 'INDETERMINATE'
+      );
+      const isFake = !isInsufficient && data.prediction === 'DEEPFAKE';
       const score = data.score !== undefined ? data.score : (data.mean_score || 0.0);
 
-      banner.className = 'verdict-hero-card ' + (isFake ? 'fake' : 'real');
-      headline.textContent = isFake ? 'SYNTHETIC / DEEPFAKE DETECTED' : 'AUTHENTIC / REAL MEDIA';
-      subtext.textContent = isFake
-        ? 'High probability of facial forgery. Spatial and frequency anomalies exceed threshold.'
-        : 'Media appears genuine. No significant synthesis artifacts detected across dual domains.';
+      if (isInsufficient) {
+        banner.className = 'verdict-hero-card warn';
+        headline.textContent = 'INSUFFICIENT EVIDENCE (LOW RESOLUTION)';
+        subtext.textContent = data.message || 'Detected face(s) are below minimum classification resolution; abstained from REAL/DEEPFAKE prediction.';
+        scoreNum.textContent = 'N/A';
+        meterPointer.style.left = '0%';
+      } else {
+        banner.className = 'verdict-hero-card ' + (isFake ? 'fake' : 'real');
+        headline.textContent = isFake ? 'SYNTHETIC / DEEPFAKE DETECTED' : 'AUTHENTIC / REAL MEDIA';
+        subtext.textContent = isFake
+          ? 'High probability of facial forgery. Spatial and frequency anomalies exceed threshold.'
+          : 'Media appears genuine. No significant synthesis artifacts detected across dual domains.';
 
-      scoreNum.textContent = score.toFixed(4);
+        scoreNum.textContent = score.toFixed(4);
 
-      // Position anomaly meter pointer (clamped between 0 and 100)
-      const clampedPct = Math.max(0, Math.min(100, score * 100));
-      meterPointer.style.left = clampedPct + '%';
+        // Position anomaly meter pointer (clamped between 0 and 100)
+        const clampedPct = Math.max(0, Math.min(100, score * 100));
+        meterPointer.style.left = clampedPct + '%';
+      }
 
       // Previews
       if (data.previews) {
@@ -2227,13 +2253,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         groupFacesCard.style.display = 'block';
         videoTimelineCard.style.display = 'none';
 
-        const totalFaces = data.total_faces ?? data.faces_analyzed ?? rawFaces.length;
+        const totalFaces = data.detected_face_count ?? data.total_faces ?? data.faces_analyzed ?? rawFaces.length;
         const groupVerdict = data.group_verdict || data.overall_verdict || (isFake ? 'DEEPFAKE_PRESENT' : 'ALL_REAL');
         const annotatedB64 = data.annotated_base64 || data.annotated_image_b64;
 
         document.getElementById('groupStatTotal').textContent = 'Faces: ' + totalFaces;
         document.getElementById('groupStatReal').textContent = 'Authentic (Green): ' + (data.real_count || 0);
         document.getElementById('groupStatFake').textContent = 'Manipulated (Red): ' + (data.deepfake_count || 0);
+        const abstainEl = document.getElementById('groupStatAbstain');
+        if (abstainEl) {
+          abstainEl.textContent = 'Abstained (Low Res): ' + (data.abstained_face_count || 0);
+        }
         document.getElementById('groupStatVerdict').textContent = 'Verdict: ' + groupVerdict;
 
         if (annotatedB64) {
@@ -2250,12 +2280,17 @@ HTML_TEMPLATE = """<!DOCTYPE html>
           rawFaces.forEach((face, idx) => {
             const card = document.createElement('div');
             const faceVerdict = face.verdict || face.prediction || 'INDETERMINATE';
-            const isFaceFake = faceVerdict === 'DEEPFAKE';
-            card.className = 'frame-card ' + (isFaceFake ? 'fake' : 'real');
+            const isFaceAbstain = Boolean(face.abstained) || faceVerdict === 'ABSTAIN_LOW_RES';
+            const isFaceFake = !isFaceAbstain && faceVerdict === 'DEEPFAKE';
+            card.className = 'frame-card ' + (isFaceAbstain ? 'abstain' : (isFaceFake ? 'fake' : 'real'));
 
             const faceId = face.face_id ?? (face.face_index !== undefined ? face.face_index + 1 : idx + 1);
-            const faceScore = typeof face.score === 'number' ? face.score : 0;
-            const confPct = face.confidence_percent ?? (faceScore * 100).toFixed(1);
+            const hasScore = !isFaceAbstain && typeof face.score === 'number' && Number.isFinite(face.score);
+            const faceScore = hasScore ? face.score : null;
+            const confPct = hasScore ? (face.confidence_percent ?? (faceScore * 100).toFixed(1)) : null;
+            const scoreLine = isFaceAbstain
+              ? `<div class="frame-score" style="color: #92400e;">Score: N/A (Low Res)</div>`
+              : `<div class="frame-score">Score: ${(faceScore ?? 0).toFixed(3)} (${confPct ?? '0.0'}%)</div>`;
             const faceBox = Array.isArray(face.box) ? face.box : (Array.isArray(face.bbox) ? face.bbox : []);
             const boxText = faceBox.length > 0 ? '[' + faceBox.join(', ') + ']' : 'N/A';
             const blurLabel = (face.laplacian_blur_var !== undefined && face.laplacian_blur_var !== null)
@@ -2271,11 +2306,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
             card.innerHTML = `
               ${thumbSrc ? `<img src="${thumbSrc}" class="frame-thumb" alt="Face #${faceId}" style="width: 100%; height: 110px; object-fit: cover; border-radius: 6px;">` : ''}
               <div class="frame-idx" style="font-weight: 700; margin-top: 6px;">Face #${faceId}</div>
-              <div class="frame-score">Score: ${faceScore.toFixed(3)} (${confPct}%)</div>
+              ${scoreLine}
               ${blurLabel ? `<div style="font-size: 11px; color: var(--text-muted);">${blurLabel}</div>` : ''}
               <div style="font-size: 10px; color: var(--text-subtle);">Box: ${boxText}</div>
               ${warns}
-              <span class="frame-badge ${isFaceFake ? 'fake' : 'real'}" style="margin-top: 8px;">${faceVerdict}</span>
+              <span class="frame-badge ${isFaceAbstain ? 'abstain' : (isFaceFake ? 'fake' : 'real')}" style="margin-top: 8px;">${faceVerdict}</span>
             `;
             groupFacesGrid.appendChild(card);
           });
@@ -2691,19 +2726,48 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
 
         normalized_faces = []
         for idx, face in enumerate(raw_faces):
-            score_val = float(face.get("score", 0.0))
+            raw_score = face.get("score")
+            score_val = float(raw_score) if isinstance(raw_score, (int, float)) else None
             verdict_val = face.get("verdict") or face.get("prediction") or "INDETERMINATE"
+            is_abstained = bool(face.get("abstained")) or verdict_val == "ABSTAIN_LOW_RES"
             box_val = face.get("box") if isinstance(face.get("box"), list) else face.get("bbox", [])
             face_entry = dict(face)
             face_entry.setdefault("face_id", face.get("face_index", idx) + 1)
             face_entry.setdefault("verdict", verdict_val)
             face_entry.setdefault("prediction", verdict_val)
+            face_entry["abstained"] = is_abstained
+            face_entry["score"] = score_val
             face_entry.setdefault("box", box_val if isinstance(box_val, list) else [])
-            face_entry.setdefault("confidence_percent", round(score_val * 100.0, 1))
+            face_entry.setdefault(
+                "confidence_percent",
+                round(score_val * 100.0, 1) if score_val is not None else None,
+            )
             face_entry.setdefault("warnings", face.get("warnings") if isinstance(face.get("warnings"), list) else [])
             normalized_faces.append(face_entry)
 
         formatted["faces"] = normalized_faces
+        detected_count = int(
+            formatted.get(
+                "detected_face_count",
+                formatted.get("total_faces_detected", len(normalized_faces)),
+            )
+        )
+        abstained_count = int(
+            formatted.get(
+                "abstained_face_count",
+                sum(1 for f in normalized_faces if f.get("abstained")),
+            )
+        )
+        classified_count = int(
+            formatted.get(
+                "classified_face_count",
+                formatted.get("faces_analyzed", len(normalized_faces) - abstained_count),
+            )
+        )
+        formatted["detected_face_count"] = detected_count
+        formatted["classified_face_count"] = classified_count
+        formatted["abstained_face_count"] = abstained_count
+        formatted.setdefault("abstention_reasons", {})
         formatted["total_faces"] = formatted.get(
             "total_faces",
             formatted.get("faces_analyzed", len(normalized_faces)),
@@ -2720,12 +2784,17 @@ class DemoRequestHandler(BaseHTTPRequestHandler):
         )
 
         status = formatted.get("status")
-        if status in ("NO_FACE_DETECTED", "NO_FACES_DETECTED", "ERROR"):
+        if status in ("NO_FACE_DETECTED", "NO_FACES_DETECTED", "INSUFFICIENT_EVIDENCE", "ERROR"):
             if status == "NO_FACES_DETECTED":
                 formatted["status"] = "NO_FACE_DETECTED"
+            formatted.setdefault("classification_status", formatted["status"])
             formatted["prediction"] = "INDETERMINATE"
             formatted["score"] = 0.0
         else:
+            formatted.setdefault(
+                "classification_status",
+                "PARTIAL_ABSTENTION" if abstained_count > 0 else "CLASSIFIED",
+            )
             formatted["prediction"] = "DEEPFAKE" if formatted["deepfake_count"] > 0 else "REAL"
             formatted["score"] = float(formatted.get("max_deepfake_score", 0.0))
 
